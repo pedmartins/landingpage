@@ -17,7 +17,7 @@ def test_privacy_pages_and_sitemap():
     assert "O responsável pelo tratamento é <strong>ai-gov.network</strong>, NIPC 517054124." in body
     assert "NIPC 517054124" in body
     assert "info@ai-gov.network" in body
-    assert "17 de novembro de 2026" in body
+    assert "2 de dezembro de 2026" in body
     assert "www.cnpd.pt" in body
     assert "Prestação dos nossos serviços de consultoria de dados" in body
     assert "Envio de informação sobre formação e eventos" in body
@@ -36,7 +36,7 @@ def test_privacy_pages_and_sitemap():
     assert "Compliance with legal and regulatory obligations" in en_body
     assert "Improvement of our services and user experience" in en_body
     assert "Statistical and website performance analysis" in en_body
-    assert "17 November 2026" in en_body
+    assert "2 December 2026" in en_body
     assert "TODO" not in en_body
     assert "postal address" not in en_body.lower()
     assert 'href="/en/terms"' in en_body

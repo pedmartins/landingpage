@@ -25,8 +25,7 @@
   <meta property="og:description" content="{{ 'How ai-gov.network processes personal data.' if lang == 'en' else 'Como o ai-gov.network trata dados pessoais.' }}">
   <meta property="og:url" content="{{ _canon }}">
   {% if og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
   <style>
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -123,6 +122,7 @@
       text-transform: uppercase;
       color: var(--navy);
       margin: 2.4rem 0 0.75rem;
+      scroll-margin-top: 6.5rem;
     }
     .policy h3 {
       font-family: 'Barlow Condensed', sans-serif;
@@ -143,6 +143,21 @@
     .policy ul { margin: 0.2rem 0 1rem 1.25rem; }
     .policy li { margin-bottom: 0.45rem; }
     .policy a { color: var(--teal-dark); }
+    .policy .table-wrap { overflow-x: auto; margin: 0.4rem 0 1.2rem; }
+    .policy table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    .policy th, .policy td {
+      text-align: left; vertical-align: top;
+      padding: 0.55rem 0.6rem;
+      border-bottom: 1px solid rgba(26,45,61,0.12);
+      line-height: 1.5; font-weight: 300; color: var(--navy);
+    }
+    .policy th { font-weight: 600; font-size: 0.8rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+    .policy code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86em; }
+    .policy button.link-like {
+      padding: 0; border: 0; background: none; cursor: pointer;
+      font: inherit; color: var(--teal-dark);
+      text-decoration: underline; text-underline-offset: 2px;
+    }
     .policy a:hover { color: var(--teal); }
 
     @media (max-width: 1180px) {
@@ -183,7 +198,7 @@
     {% if lang == 'en' %}
     <div class="eyebrow">AI-GOV.NETWORK</div>
     <h1>Privacy <em>Policy</em></h1>
-    <p class="updated">Last updated: 17 November 2026.</p>
+    <p class="updated">Last updated: 2 December 2026.</p>
 
     <h2>1. Introduction</h2>
     <p>ai-gov.network (“we”, “our”) protects your privacy and your personal data. This policy explains how we collect, use, store and protect personal information, in line with the General Data Protection Regulation (EU) 2016/679 and Portuguese Law No. 58/2019 of 8 August.</p>
@@ -217,8 +232,8 @@
     <p>The processing of your personal data is based on the following legal grounds:</p>
     <ul>
       <li><strong>Contract performance:</strong> when necessary to provide our services, or to take steps you ask for before a contract, such as booking a session or replying to your message</li>
-      <li><strong>Consent:</strong> for information about training and events</li>
-      <li><strong>Legitimate interest:</strong> for the improvement of our services, the security of the website, and statistical and website performance analysis</li>
+      <li><strong>Consent:</strong> for information about training and events, and for the Google Analytics statistics cookies (see section 11)</li>
+      <li><strong>Legitimate interest:</strong> for the improvement of our services, the security of the website, and aggregate, cookie-free measurement of website performance</li>
       <li><strong>Legal obligation:</strong> for compliance with applicable legal requirements</li>
     </ul>
 
@@ -228,6 +243,8 @@
       <li>Data related to our services and to bookings: for the duration of the relationship and afterwards for the period required by law</li>
       <li>Information about training and events: until you withdraw your consent</li>
       <li>Usage and technical data: for a limited period needed for security, statistics and improvement of the website</li>
+      <li>Google Analytics data (only if you accept statistics cookies): 2 months</li>
+      <li>Your cookie choice: about 6 months, after which we ask again</li>
     </ul>
 
     <h2>7. Your rights</h2>
@@ -254,12 +271,42 @@
 
     <h2>9. International transfers</h2>
     <p>When we transfer data outside the European Economic Area, we ensure that adequate safeguards are in place, such as an adequacy decision of the European Commission or standard contractual clauses approved by the Commission.</p>
+    <p>If you accept statistics cookies, Google Analytics data may be transferred to Google LLC in the United States. That transfer relies on the European Commission’s adequacy decision for the EU-US Data Privacy Framework (Implementing Decision (EU) 2023/1795).</p>
 
     <h2>10. Security</h2>
     <p>We apply technical and organisational measures appropriate to the risk, to protect personal data against unauthorised access, loss, destruction or alteration. The website is published over HTTPS.</p>
 
-    <h2>11. Cookies</h2>
-    <p>The website uses cookies and similar technologies so that it can work and so that we can measure visits in aggregate. You can block or delete cookies in your browser. Cookies that are strictly necessary for the site to function do not require consent. Statistical measurement is carried out on the legitimate-interest basis described above.</p>
+    <h2 id="cookies">11. Cookies and similar technologies</h2>
+    <p>We only store or read information on your device without asking you when that is strictly necessary to provide the service you request. For everything else we ask for your prior consent, as required by Article 5 of Portuguese Law No. 41/2004 of 18 August (which transposes the ePrivacy Directive).</p>
+
+    <h3>Strictly necessary cookies (no consent needed)</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Cookie</th><th>Set by</th><th>Purpose</th><th>Duration</th></tr></thead>
+      <tbody>
+        <tr><td><code>aigov_consent</code></td><td>ai-gov.network</td><td>Stores your choice about statistics cookies, so that we do not ask again on every page</td><td>About 6 months</td></tr>
+        <tr><td><code>__cf_bm</code></td><td>Cloudflare (website delivery)</td><td>Tells people and bots apart and protects the website against abuse. It is only set when Cloudflare’s bot protection is active</td><td>30 minutes</td></tr>
+        <tr><td><code>zccpn</code> and Zoho session cookies</td><td>Zoho Bookings (booking calendar on the booking page)</td><td>Protect the booking form and keep your session while you book</td><td>Session or short-lived</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Statistics cookies (only with your consent)</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Cookie</th><th>Set by</th><th>Purpose</th><th>Duration</th></tr></thead>
+      <tbody>
+        <tr><td><code>_ga</code></td><td>Google Analytics (Google Ireland Limited)</td><td>Distinguishes visitors under a pseudonymous identifier, to count visits and see which pages and links are used</td><td>Up to 2 years</td></tr>
+        <tr><td><code>_ga_VDX2J2SD8M</code></td><td>Google Analytics (Google Ireland Limited)</td><td>Keeps the state of the visit for the same purpose</td><td>Up to 2 years</td></tr>
+      </tbody>
+    </table></div>
+    <p>We load Google Analytics through Google Tag Manager in Google’s basic consent mode: neither service is loaded, and nothing is sent to Google, until you click “Accept” in the cookie notice. If you decline, the website works just the same. We do not use advertising cookies and we do not share this data for personalised advertising.</p>
+
+    <h3>Measurement without cookies and other third parties</h3>
+    <ul>
+      <li><strong>Cloudflare Web Analytics:</strong> counts visits in aggregate (page, referring site, country and browser type) without setting or reading cookies, on the legitimate-interest basis in section 5</li>
+      <li><strong>Fonts:</strong> hosted on this website. We do not contact third-party services to load them</li>
+    </ul>
+
+    <h3>How to give or withdraw consent</h3>
+    <p>On your first visit, the cookie notice offers two buttons of equal prominence: “Accept” and “Decline”. You can change your choice at any time via <button type="button" class="link-like" data-cookie-preferences>Cookie preferences</button>, a link in the footer of every page. If you withdraw consent, we delete the Google Analytics cookies from your browser. Your choice is kept for about 6 months; after that we ask again. You can also block or delete cookies in your browser settings.</p>
 
     <h2>12. Complaints</h2>
     <p>If you believe that the processing of your personal data violates the GDPR, you may lodge a complaint with the Comissão Nacional de Proteção de Dados (CNPD), at <a href="https://www.cnpd.pt">www.cnpd.pt</a>.</p>
@@ -274,7 +321,7 @@
     {% else %}
     <div class="eyebrow">AI-GOV.NETWORK</div>
     <h1>Política de <em>Privacidade</em></h1>
-    <p class="updated">Última atualização: 17 de novembro de 2026.</p>
+    <p class="updated">Última atualização: 2 de dezembro de 2026.</p>
 
     <h2>1. Introdução</h2>
     <p>ai-gov.network («nós») protege a sua privacidade e os seus dados pessoais. Esta política explica como recolhemos, utilizamos, conservamos e protegemos dados pessoais, em conformidade com o Regulamento (UE) 2016/679 (RGPD) e com a Lei n.º 58/2019, de 8 de agosto.</p>
@@ -308,8 +355,8 @@
     <p>O tratamento dos seus dados pessoais assenta nos seguintes fundamentos:</p>
     <ul>
       <li><strong>Execução de contrato:</strong> quando é necessário para prestar os nossos serviços, ou para diligências que nos pede antes de um contrato, como marcar uma sessão ou responder à sua mensagem</li>
-      <li><strong>Consentimento:</strong> para informação sobre formação e eventos</li>
-      <li><strong>Interesse legítimo:</strong> para a melhoria dos serviços, a segurança do sítio e a análise estatística e de desempenho</li>
+      <li><strong>Consentimento:</strong> para informação sobre formação e eventos e para os cookies de estatística do Google Analytics (ver secção 11)</li>
+      <li><strong>Interesse legítimo:</strong> para a melhoria dos serviços, a segurança do sítio e a medição agregada do desempenho do sítio, sem cookies</li>
       <li><strong>Obrigação legal:</strong> para cumprimento dos requisitos legais aplicáveis</li>
     </ul>
 
@@ -319,6 +366,8 @@
       <li>Dados relativos aos serviços e às marcações: durante a relação e, depois, pelo período exigido por lei</li>
       <li>Informação sobre formação e eventos: até retirar o consentimento</li>
       <li>Dados de utilização e dados técnicos: por um período limitado, o necessário à segurança, às estatísticas e à melhoria do sítio</li>
+      <li>Dados do Google Analytics (só se aceitar os cookies de estatística): 2 meses</li>
+      <li>A sua escolha sobre cookies: cerca de 6 meses; depois disso voltamos a perguntar</li>
     </ul>
 
     <h2>7. Os seus direitos</h2>
@@ -345,12 +394,42 @@
 
     <h2>9. Transferências internacionais</h2>
     <p>Quando transferimos dados para fora do Espaço Económico Europeu, asseguramos garantias adequadas, como uma decisão de adequação da Comissão Europeia ou cláusulas contratuais-tipo aprovadas pela Comissão.</p>
+    <p>Se aceitar os cookies de estatística, os dados do Google Analytics podem ser transferidos para a Google LLC, nos Estados Unidos. Essa transferência assenta na decisão de adequação da Comissão Europeia relativa ao Quadro de Privacidade de Dados UE-EUA (Decisão de Execução (UE) 2023/1795).</p>
 
     <h2>10. Segurança</h2>
     <p>Aplicamos medidas técnicas e organizativas adequadas ao risco, para proteger os dados pessoais contra o acesso não autorizado, a perda, a destruição ou a alteração. O sítio é publicado em HTTPS.</p>
 
-    <h2>11. Cookies</h2>
-    <p>O sítio utiliza cookies e tecnologias semelhantes para funcionar e para medir visitas de forma agregada. Pode bloquear ou apagar cookies no seu navegador. Os cookies estritamente necessários ao funcionamento do sítio não dependem de consentimento. A medição estatística assenta no interesse legítimo descrito acima.</p>
+    <h2 id="cookies">11. Cookies e tecnologias semelhantes</h2>
+    <p>Só guardamos ou lemos informação no seu dispositivo sem lhe perguntar quando isso é estritamente necessário para prestar o serviço que pede. Para tudo o resto, pedimos o seu consentimento prévio, nos termos do artigo 5.º da Lei n.º 41/2004, de 18 de agosto.</p>
+
+    <h3>Cookies estritamente necessários (sem consentimento)</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Cookie</th><th>Definido por</th><th>Finalidade</th><th>Duração</th></tr></thead>
+      <tbody>
+        <tr><td><code>aigov_consent</code></td><td>ai-gov.network</td><td>Guarda a sua escolha sobre cookies de estatística, para não voltarmos a perguntar em cada página</td><td>Cerca de 6 meses</td></tr>
+        <tr><td><code>__cf_bm</code></td><td>Cloudflare (entrega do sítio)</td><td>Distingue pessoas de robôs e protege o sítio contra abusos. Só é definido quando a proteção contra robôs da Cloudflare está ativa</td><td>30 minutos</td></tr>
+        <tr><td><code>zccpn</code> e cookies de sessão do Zoho</td><td>Zoho Bookings (calendário de marcação na página de agendamento)</td><td>Protegem o formulário de marcação e mantêm a sessão enquanto agenda</td><td>Sessão ou curta duração</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>Cookies de estatística (só com o seu consentimento)</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Cookie</th><th>Definido por</th><th>Finalidade</th><th>Duração</th></tr></thead>
+      <tbody>
+        <tr><td><code>_ga</code></td><td>Google Analytics (Google Ireland Limited)</td><td>Distingue visitantes com um identificador pseudónimo, para contar visitas e perceber que páginas e ligações são usadas</td><td>Até 2 anos</td></tr>
+        <tr><td><code>_ga_VDX2J2SD8M</code></td><td>Google Analytics (Google Ireland Limited)</td><td>Mantém o estado da visita, com a mesma finalidade</td><td>Até 2 anos</td></tr>
+      </tbody>
+    </table></div>
+    <p>Carregamos o Google Analytics através do Google Tag Manager, no modo de consentimento básico da Google: nenhum destes serviços é carregado, e nada é enviado à Google, antes de clicar em «Aceitar» no aviso de cookies. Se recusar, o sítio funciona da mesma forma. Não usamos cookies de publicidade nem partilhamos estes dados para publicidade personalizada.</p>
+
+    <h3>Medição sem cookies e outros terceiros</h3>
+    <ul>
+      <li><strong>Cloudflare Web Analytics:</strong> conta visitas de forma agregada (página, sítio de origem, país e tipo de navegador) sem definir nem ler cookies, com base no interesse legítimo indicado na secção 5</li>
+      <li><strong>Tipos de letra:</strong> alojados neste sítio. Não contactamos serviços de terceiros para os carregar</li>
+    </ul>
+
+    <h3>Como dar ou retirar o consentimento</h3>
+    <p>Na primeira visita, o aviso de cookies tem dois botões com o mesmo destaque: «Aceitar» e «Recusar». Pode mudar a sua escolha a qualquer momento em <button type="button" class="link-like" data-cookie-preferences>Preferências de cookies</button>, uma ligação que está no rodapé de todas as páginas. Se retirar o consentimento, apagamos os cookies do Google Analytics do seu navegador. A sua escolha é válida durante cerca de 6 meses; depois disso, voltamos a perguntar. Também pode bloquear ou apagar cookies nas definições do navegador.</p>
 
     <h2>12. Reclamações</h2>
     <p>Se considerar que o tratamento dos seus dados pessoais viola o RGPD, pode apresentar reclamação à Comissão Nacional de Proteção de Dados (CNPD), em <a href="https://www.cnpd.pt">www.cnpd.pt</a>.</p>

@@ -33,13 +33,19 @@
     text-underline-offset: 2px;
   }
   footer.site-legal a:hover { color: #1a2d3d; }
+  footer.site-legal button.cookie-prefs {
+    padding: 0; border: 0; background: none; cursor: pointer;
+    font: inherit; color: #5a6a78;
+    text-decoration: underline; text-underline-offset: 2px;
+  }
+  footer.site-legal button.cookie-prefs:hover { color: #1a2d3d; }
 </style>
 <footer class="site-legal">
   <p>
     {% if _flang == 'en' %}
-    AI-GOV.NETWORK · <a href="/en/terms">Terms</a> · <a href="/en/privacy-policy">Privacy Policy</a>
+    AI-GOV.NETWORK · <a href="/en/terms">Terms</a> · <a href="/en/privacy-policy">Privacy Policy</a> · <button type="button" class="cookie-prefs" data-cookie-preferences>Cookie preferences</button>
     {% else %}
-    AI-GOV.NETWORK · <a href="/termos">Termos</a> · <a href="/politica-de-privacidade">Política de Privacidade</a>
+    AI-GOV.NETWORK · <a href="/termos">Termos</a> · <a href="/politica-de-privacidade">Política de Privacidade</a> · <button type="button" class="cookie-prefs" data-cookie-preferences>Preferências de cookies</button>
     {% endif %}
   </p>
 </footer>
