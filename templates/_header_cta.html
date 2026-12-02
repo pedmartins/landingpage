@@ -1,7 +1,7 @@
 {# Chamada no cabeçalho, no lugar da frase de missão.
    Idioma: nav_lang='en', ou lang / pt já presentes no template. #}
 {% set _cta_en = (nav_lang == 'en') if nav_lang is defined else ((lang == 'en') if lang is defined else ((not pt) if pt is defined else false)) %}
-<a class="header-cta" href="{{ '/en/book' if _cta_en else '/book' }}">
+<a class="header-cta" href="{{ '/en/book' if _cta_en else '/book' }}" data-track-section="header-cta">
   <span class="header-cta-dot" aria-hidden="true"></span>
   <span class="header-cta-status">{% if _cta_en %}Available{% else %}Disponível{% endif %}</span>
   <span class="header-cta-sep" aria-hidden="true">·</span>

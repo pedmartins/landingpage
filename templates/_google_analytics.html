@@ -4,3 +4,40 @@
   function gtag(){dataLayer.push(arguments);}
   gtag('js', new Date());
 </script>
+<script>
+/* Funil: regista cada clique em links como evento "cta_click" no dataLayer.
+   No GTM: acionador "Evento personalizado" = cta_click -> etiqueta "Evento GA4"
+   com os parâmetros link_url, link_text, link_section e link_type. */
+(function () {
+  if (window.__aiGovClickTracking) return;
+  window.__aiGovClickTracking = true;
+  function sectionOf(a) {
+    if (a.getAttribute('data-track-section')) return a.getAttribute('data-track-section');
+    var s = a.parentElement && a.parentElement.closest('[data-track-section], header, nav, footer, section[id], section, [id]');
+    if (!s) return 'body';
+    return s.getAttribute('data-track-section') || s.id ||
+           (s.className && String(s.className).split(' ')[0]) || s.tagName.toLowerCase();
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    var href = a.getAttribute('href');
+    if (!href || href === '#') return;
+    var url;
+    try { url = new URL(a.href, location.href); } catch (err) { return; }
+    var host = function (h) { return h.replace(/^www\./, ''); };
+    var internal = url.protocol.indexOf('http') === 0 && host(url.hostname) === host(location.hostname);
+    var type = url.protocol === 'mailto:' ? 'email'
+             : /\/book\b/.test(url.pathname) && internal ? 'booking'
+             : internal ? 'internal' : 'outbound';
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({
+      event: 'cta_click',
+      link_url: internal ? url.pathname + url.search : url.href,
+      link_text: (a.innerText || a.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 100),
+      link_section: sectionOf(a),
+      link_type: type
+    });
+  }, true);
+})();
+</script>
