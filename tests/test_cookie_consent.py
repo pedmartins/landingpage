@@ -64,3 +64,9 @@ def test_font_files_exist():
     assert files
     for name in files:
         assert os.path.exists(os.path.join(site.app.static_folder, "fonts", name)), name
+
+
+def test_uses_the_ai_gov_gtm_container(client):
+    html = client.get("/").get_data(as_text=True)
+    assert "var GTM_ID = 'GTM-KHJLJQVL';" in html
+    assert "GTM-5DZF35QV" not in html
