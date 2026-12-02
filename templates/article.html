@@ -107,14 +107,18 @@
 
     /* ── HERO ── */
     .article-hero {
-      padding-top: 4.5rem; /* nav height */
+      padding-top: calc(4.5rem + 2.5rem); /* nav height + breathing room */
+      max-width: 720px;              /* same width as the article text */
+      margin: 0 auto;
+      padding-left: 4vw; padding-right: 4vw;
+      box-sizing: content-box;
     }
     .article-hero-img {
-      width: 100%;
-      max-height: 420px;
-      object-fit: cover;
-      object-position: center top;
       display: block;
+      width: auto; max-width: 100%;
+      height: auto; max-height: 75vh; /* never taller than the window: no cropping */
+      margin: 0 auto;
+      object-fit: contain;
     }
     .article-hero-img-placeholder {
       width: 100%; height: 280px;
@@ -232,6 +236,36 @@
     .article-body ul li p {
       margin-bottom: 0;
     }
+
+    /* Tables (Gutenberg wp-block-table) */
+    .article-body figure,
+    .article-body .wp-block-table {
+      margin: 2rem 0 2.5rem;
+      overflow-x: auto;
+    }
+    .article-body table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: 'Barlow', sans-serif;
+      font-size: 0.95rem; line-height: 1.6;
+      font-weight: 300; color: var(--navy);
+    }
+    .article-body thead th {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-weight: 700; font-size: 0.85rem;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      text-align: left; color: var(--navy);
+      padding: 0 1rem 0.6rem 0;
+      border-bottom: 2px solid var(--teal);
+    }
+    .article-body td {
+      font-weight: 300;
+      text-align: left; vertical-align: top;
+      padding: 0.85rem 1rem 0.85rem 0;
+      border-bottom: 1px solid rgba(26,45,61,0.12);
+    }
+    .article-body td:first-child,
+    .article-body th:first-child { width: 50%; }
 
     /* Tags */
     .article-tags {
