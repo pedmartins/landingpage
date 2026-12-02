@@ -18,7 +18,9 @@
   <meta property="og:title" content="{{ article.title }}">
   <meta property="og:description" content="{{ article.excerpt }}">
   <meta property="og:url" content="{{ _canon }}">
-  {% if article.featured_img %}<meta property="og:image" content="{{ article.featured_img }}">{% endif %}
+  {% set _og_img = article.card_img or article.image_url %}
+  {% if _og_img %}<meta property="og:image" content="{{ _og_img }}">
+  <meta name="twitter:image" content="{{ _og_img }}">{% endif %}
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ article.title }}">
   <meta name="twitter:description" content="{{ article.excerpt }}">

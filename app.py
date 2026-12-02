@@ -346,6 +346,32 @@ def transform_image_url(url):
     return url
 
 
+def resolve_card_thumbnail(p, fallback):
+    """Miniatura para cartões e partilha social.
+    Prioridade: campo ACF "card_thumbnail" no WordPress → mapeamento local
+    CARD_THUMBNAILS → imagem de destaque (fallback).
+    """
+    acf = p.get("acf") if isinstance(p.get("acf"), dict) else {}
+    val = acf.get("card_thumbnail")
+    url = None
+    if isinstance(val, dict):
+        url = val.get("url")
+    elif isinstance(val, str) and val.startswith("http"):
+        url = val
+    elif isinstance(val, int) and val > 0:
+        try:
+            m = requests.get(f"{WP_API_URL}/wp-json/wp/v2/media/{val}", timeout=4)
+            if m.status_code == 200:
+                url = m.json().get("source_url")
+        except Exception:
+            pass
+    if url:
+        return transform_image_url(url)
+    if p.get("slug") in CARD_THUMBNAILS and R2_BASE_URL:
+        return R2_BASE_URL + CARD_THUMBNAILS[p["slug"]]
+    return fallback
+
+
 def get_taxonomy_id(endpoint, slug):
     """Devolve o ID numérico de uma categoria ou tag pelo slug, ou None."""
     if not WP_API_URL:
@@ -417,6 +443,7 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
             "per_page": per_page,
             "status": "publish",
             "_embed": "wp:featuredmedia",
+            "acf_format": "standard",
         }
         if category_slug:
             cat_id = get_category_id(category_slug)
@@ -461,9 +488,8 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
             # Aplicar transformação para URL do bucket R2
             featured_img = transform_image_url(featured_img)
 
-            # Override do thumbnail para card se existir mapeamento local
-            if p["slug"] in CARD_THUMBNAILS and R2_BASE_URL:
-                featured_img = R2_BASE_URL + CARD_THUMBNAILS[p["slug"]]
+            # Miniatura do cartão (ACF card_thumbnail → CARD_THUMBNAILS → destaque)
+            featured_img = resolve_card_thumbnail(p, featured_img)
 
             # Excerto — limpar tags HTML residuais
             excerpt_raw = p.get("excerpt", {}).get("rendered", "")
@@ -578,7 +604,7 @@ def get_wp_post_by_slug(wp_slug):
     try:
         resp = requests.get(
             f"{WP_API_URL}/wp-json/wp/v2/posts",
-            params={"slug": wp_slug, "status": "publish", "_embed": "wp:featuredmedia,wp:term,author"},
+            params={"slug": wp_slug, "status": "publish", "_embed": "wp:featuredmedia,wp:term,author", "acf_format": "standard"},
             timeout=6,
         )
         resp.raise_for_status()
@@ -638,6 +664,7 @@ def get_wp_post_by_slug(wp_slug):
             "content":   p["content"]["rendered"],
             "tags":      tags,
             "image_url": featured_img,
+            "card_img":  resolve_card_thumbnail(p, featured_img),
             "author":    author,
         }
     except Exception:
