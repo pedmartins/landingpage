@@ -524,6 +524,7 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
 
 
 @app.route("/")
+@app.route("/pt", strict_slashes=False)
 def home():
     posts = get_wp_posts(per_page=3, category_slug="ai-gov", tag_slug="lang-pt")
     return render_template("index.html", posts=posts, trainings=get_home_trainings())
