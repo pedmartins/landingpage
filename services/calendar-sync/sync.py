@@ -14,6 +14,8 @@ Variáveis de ambiente:
   WINDOW_DAYS                  opcional, dias para a frente (por omissão 60)
   SYNC_ALL_DAY                 opcional, "true" para copiar eventos de dia inteiro (por omissão false)
   BUSY_LABEL                   opcional, título dos eventos copiados (por omissão "Ocupado")
+  COPY_DETAILS                 opcional, "true" para copiar também título, descrição e local
+                               (participantes nunca são copiados: o Google enviar-lhes-ia convites)
   DRY_RUN                      opcional, "true" para só mostrar o que faria
 """
 from __future__ import annotations
@@ -22,10 +24,15 @@ import hashlib
 import json
 import logging
 import os
+import signal
+import socket
 import sys
+import time
 from datetime import date, datetime, timedelta, timezone
 
 SOURCE_TAG = "zoho-caldav-sync"
+HTTP_TIMEOUT = int(os.environ.get("HTTP_TIMEOUT", "60"))
+MAX_RUNTIME = int(os.environ.get("MAX_RUNTIME", "300"))
 SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
 log = logging.getLogger("calendar-sync")
 
@@ -49,7 +56,12 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-def busy_from_components(components, sync_all_day: bool, label: str) -> dict[str, dict]:
+def _text(comp, field: str) -> str:
+    value = comp.get(field)
+    return str(value).strip() if value is not None else ""
+
+
+def busy_from_components(components, sync_all_day: bool, label: str, copy_details: bool = False) -> dict[str, dict]:
     """Recebe VEVENTs (icalendar) já expandidos e devolve {google_event_id: corpo do evento}."""
     busy: dict[str, dict] = {}
     for comp in components:
@@ -87,9 +99,9 @@ def busy_from_components(components, sync_all_day: bool, label: str) -> dict[str
         uid = str(comp.get("UID", ""))
         # ID determinístico: só caracteres 0-9a-f, válidos para IDs de eventos Google
         event_id = hashlib.sha1(f"{uid}|{key_start}".encode()).hexdigest()
-        busy[event_id] = {
+        body = {
             "id": event_id,
-            "summary": label,
+            "summary": (_text(comp, "SUMMARY") or label) if copy_details else label,
             "start": body_start,
             "end": body_end,
             "transparency": "opaque",
@@ -97,7 +109,17 @@ def busy_from_components(components, sync_all_day: bool, label: str) -> dict[str
             "reminders": {"useDefault": False},
             "extendedProperties": {"private": {"source": SOURCE_TAG}},
         }
+        if copy_details:
+            body["description"] = _text(comp, "DESCRIPTION")
+            body["location"] = _text(comp, "LOCATION")
+        busy[event_id] = body
     return busy
+
+
+def _same_event(a: dict, b: dict) -> bool:
+    if not _same_time(a, b):
+        return False
+    return all((a.get(f) or "") == (b.get(f) or "") for f in ("summary", "description", "location"))
 
 
 def _same_time(a: dict, b: dict) -> bool:
@@ -111,20 +133,21 @@ def _same_time(a: dict, b: dict) -> bool:
 def plan_changes(desired: dict[str, dict], existing: dict[str, dict]):
     """Devolve (a criar, a actualizar, a apagar)."""
     to_insert = [desired[i] for i in desired if i not in existing]
-    to_update = [desired[i] for i in desired if i in existing and not _same_time(desired[i], existing[i])]
+    to_update = [desired[i] for i in desired if i in existing and not _same_event(desired[i], existing[i])]
     to_delete = [i for i in existing if i not in desired]
     return to_insert, to_update, to_delete
 
 
 # ---------------------------------------------------------------- Zoho
 
-def read_zoho(start: datetime, end: datetime, sync_all_day: bool, label: str) -> dict[str, dict]:
+def read_zoho(start: datetime, end: datetime, sync_all_day: bool, label: str, copy_details: bool) -> dict[str, dict]:
     import caldav
 
     client = caldav.DAVClient(
         url=os.environ.get("ZOHO_CALDAV_URL") or "https://calendar.zoho.eu/caldav/",
         username=env("ZOHO_USER"),
         password=env("ZOHO_APP_PASSWORD"),
+        timeout=HTTP_TIMEOUT,
     )
     cal_url = os.environ.get("ZOHO_CALENDAR_URL")
     if cal_url:
@@ -144,9 +167,12 @@ def read_zoho(start: datetime, end: datetime, sync_all_day: bool, label: str) ->
             calendar = calendars[0]
         log.info("Calendário Zoho: %s", calendar.name)
 
+    t0 = time.monotonic()
+    log.info("A pedir eventos ao Zoho entre %s e %s", start.date(), end.date())
     results = calendar.search(start=start, end=end, event=True, expand=True)
+    log.info("Zoho respondeu em %.1fs com %d objectos", time.monotonic() - t0, len(results))
     components = [c for r in results for c in r.icalendar_instance.walk("VEVENT")]
-    return busy_from_components(components, sync_all_day, label)
+    return busy_from_components(components, sync_all_day, label, copy_details)
 
 
 # ---------------------------------------------------------------- Google
@@ -202,14 +228,24 @@ def apply_changes(svc, cal_id, to_insert, to_update, to_delete):
 
 # ---------------------------------------------------------------- main
 
+def _timeout(signum, frame):
+    raise SystemExit(f"Execução interrompida: ultrapassou {MAX_RUNTIME}s")
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # O Railway não termina execuções presas e salta as seguintes enquanto uma estiver activa,
+    # por isso o próprio script impõe limites.
+    socket.setdefaulttimeout(HTTP_TIMEOUT)
+    signal.signal(signal.SIGALRM, _timeout)
+    signal.alarm(MAX_RUNTIME)
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     end = now + timedelta(days=int(os.environ.get("WINDOW_DAYS", "60")))
     label = os.environ.get("BUSY_LABEL") or "Ocupado"
     cal_id = env("GOOGLE_CALENDAR_ID")
 
-    desired = read_zoho(now, end, flag("SYNC_ALL_DAY"), label)
+    desired = read_zoho(now, end, flag("SYNC_ALL_DAY"), label, flag("COPY_DETAILS"))
+    log.info("A ler o calendário Google")
     svc = google_service()
     existing = read_google(svc, cal_id, now, end)
     to_insert, to_update, to_delete = plan_changes(desired, existing)
@@ -230,5 +266,20 @@ def main() -> int:
     return 0
 
 
+GOOGLE_HINTS = {
+    403: "sem permissão: a Calendar API está activa no projecto, e o calendário está partilhado com o "
+         "client_email da conta de serviço com 'Fazer alterações em eventos'?",
+    404: "calendário não encontrado: o GOOGLE_CALENDAR_ID está certo, e o calendário está partilhado "
+         "com o client_email da conta de serviço?",
+}
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as exc:  # mensagens legíveis para os erros mais comuns do Google
+        status = getattr(getattr(exc, "resp", None), "status", None)
+        if status:
+            log.error("Erro %s da API do Google: %s", status, GOOGLE_HINTS.get(int(status), exc))
+            sys.exit(1)
+        raise

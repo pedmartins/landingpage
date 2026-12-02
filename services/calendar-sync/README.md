@@ -24,7 +24,12 @@ Só passam horas. Os eventos copiados chamam-se "Ocupado" e são privados: não 
 1. No projecto onde está o site: New → GitHub Repo → o mesmo repositório.
 2. Settings → **Root Directory**: `/services/calendar-sync`.
 3. Settings → **Watch Paths**: `/services/calendar-sync/**`, para o serviço não ser reconstruído a cada alteração do site.
-4. Confirme em Settings que o **Cron Schedule** ficou `*/15 * * * *` (vem do `railway.json`). Se não ficou, defina-o à mão.
+4. Settings → Deploy:
+   - **Custom Start Command**: `python sync.py`
+   - **Cron Schedule**: `*/15 * * * *` (em UTC, o que não tem importância num intervalo de 15 minutos)
+   - **Restart Policy**: `Never`. O script termina sozinho e o Railway lança-o outra vez no ciclo seguinte.
+
+   Estes valores têm de ser definidos à mão no painel: o Railway descontinuou o `railway.json` (Config as Code) e os serviços novos já não o lêem.
 5. Variables:
 
 | Variável | Valor |
