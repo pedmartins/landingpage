@@ -8,10 +8,11 @@
   <title>{{ article.title }} — AI Governance Network</title>
   <meta name="description" content="{{ article.excerpt }}">
   <!-- SEO-META -->
-  {% set _canon = 'https://ai-gov.network/article/' ~ article.slug ~ ('?lang=en' if lang == 'en' else '') %}
+  {% set _canon = 'https://www.ai-gov.network' ~ ('/en' if lang == 'en' else '') ~ '/article/' ~ article.slug %}
   <link rel="canonical" href="{{ _canon }}">
-  <link rel="alternate" hreflang="pt-PT" href="https://ai-gov.network/article/{{ article.slug }}">
-  <link rel="alternate" hreflang="en-GB" href="https://ai-gov.network/article/{{ article.slug }}?lang=en">
+  <link rel="alternate" hreflang="pt-PT" href="https://www.ai-gov.network/article/{{ article.slug }}">
+  <link rel="alternate" hreflang="en" href="https://www.ai-gov.network/en/article/{{ article.slug }}">
+  <link rel="alternate" hreflang="x-default" href="https://www.ai-gov.network/article/{{ article.slug }}">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="AI Governance Network">
   <meta property="og:locale" content="{{ 'en_GB' if lang == 'en' else 'pt_PT' }}">
@@ -359,8 +360,8 @@
       <li><a href="{{ '/publicacoes' if lang == 'pt' else '/en/publicacoes' }}">{{ 'Publicações' if lang == 'pt' else 'Publications' }}</a></li>
       <li>
         <div class="lang-switch">
-          <a href="/article/{{ article.slug }}?lang=pt" class="{{ 'current' if lang == 'pt' else '' }}">PT</a>
-          <a href="/article/{{ article.slug }}?lang=en" class="{{ 'current' if lang == 'en' else '' }}">EN</a>
+          <a href="/article/{{ article.slug }}" class="{{ 'current' if lang == 'pt' else '' }}">PT</a>
+          <a href="/en/article/{{ article.slug }}" class="{{ 'current' if lang == 'en' else '' }}">EN</a>
         </div>
       </li>
     </ul>

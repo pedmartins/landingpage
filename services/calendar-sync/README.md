@@ -47,7 +47,7 @@ Só passam horas. Os eventos copiados chamam-se "Ocupado" e são privados: não 
 
 Em **Calendar Connections** → Google Calendar → **Block my conflicting events from**: active o calendário "Ocupado (Zoho)", além do principal.
 
-Teste: crie um evento no Zoho Calendar para daqui a dois dias, espere até 15 minutos e confirme que esse horário desapareceu em https://ai-gov.network/book.
+Teste: crie um evento no Zoho Calendar para daqui a dois dias, espere até 15 minutos e confirme que esse horário desapareceu em https://www.ai-gov.network/book.
 
 ## Comportamento
 

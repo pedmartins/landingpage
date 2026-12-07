@@ -15,7 +15,7 @@ def test_pt_path_serves_the_portuguese_home_with_canonical_root(monkeypatch):
         assert resp.status_code == 200, path
         html = resp.get_data(as_text=True)
         assert 'lang="pt' in html
-        assert '<link rel="canonical" href="https://ai-gov.network/">' in html
+        assert '<link rel="canonical" href="https://www.ai-gov.network/">' in html
 
 
 def test_root_and_en_still_work(monkeypatch):
