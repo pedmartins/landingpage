@@ -87,7 +87,7 @@
     .hero {
       display: grid;
       grid-template-columns: 40fr 60fr;
-      padding-top: 64px;
+      padding-top: 0;
     }
 
     /* ── LEFT COLUMN ── */
@@ -95,7 +95,7 @@
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      padding: 4rem 3rem 4rem 4vw;
+      padding: 2rem 3rem 4rem 4vw;
       position: relative;
     }
     .hero-left::after {
@@ -449,7 +449,7 @@
         grid-template-rows: auto auto;
       }
       .hero-left {
-        padding: 3rem 1.5rem;
+        padding: 1.5rem 1.5rem 3rem;
       }
       .hero-left, .hero-right { min-width: 0; }
       .hero-left::after { display: none; }
