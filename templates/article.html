@@ -106,9 +106,16 @@
       color: var(--teal) !important;
     }
 
+    /* ── TOP: back link + date, above the image, same column as the text ── */
+    .article-top {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 3.5rem 4vw 0; /* same clearance under the fixed header as before */
+    }
+
     /* ── HERO ── */
     .article-hero {
-      padding-top: 3.5rem; /* half of the previous 7rem; the mission strip already clears the fixed header */
+      padding-top: 0;
       max-width: 720px;              /* same width as the article text */
       margin: 0 auto;
       padding-left: 4vw; padding-right: 4vw;
@@ -328,6 +335,7 @@
     @media (max-width: 820px) {
       nav { padding: 1rem 1.5rem; }
       .nav-links { display: none; }
+      .article-top { padding: 3.5rem 1.5rem 0; }
       .article-wrapper { padding: 2.5rem 1.5rem 4rem; }
       footer { flex-direction: column; gap: 0.5rem; text-align: center; }
     }
@@ -360,6 +368,20 @@
 
   {% include '_mission_strip.html' %}
 
+  <!-- BACK LINK + DATE, above the image -->
+  <div class="article-top">
+    <a href="{{ '/publicacoes' if lang == 'pt' else '/en/publicacoes' }}" class="back-link">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16l-4-4m0 0l4-4m-4 4h18"/>
+      </svg>
+      {{ 'Publicações' if lang == 'pt' else 'Publications' }}
+    </a>
+
+    <div class="article-meta">
+      <span>{{ article.date }}</span>
+    </div>
+  </div>
+
   <!-- HERO IMAGE -->
   <div class="article-hero">
     {% if article.image_url %}
@@ -371,17 +393,6 @@
 
   <!-- ARTICLE CONTENT -->
   <main class="article-wrapper">
-
-    <a href="{{ '/publicacoes' if lang == 'pt' else '/en/publicacoes' }}" class="back-link">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16l-4-4m0 0l4-4m-4 4h18"/>
-      </svg>
-      {{ 'Publicações' if lang == 'pt' else 'Publications' }}
-    </a>
-
-    <div class="article-meta">
-      <span>{{ article.date }}</span>
-    </div>
 
     <h1 class="article-title">{{ article.title }}</h1>
 
