@@ -124,14 +124,20 @@
 
     /* ── CARD ── */
     .card {
+      position: relative;
       background: var(--card-bg);
       border: 1px solid var(--border);
       display: flex; flex-direction: column;
+      cursor: pointer;
       transition: box-shadow 0.2s, transform 0.2s;
     }
     .card:hover {
       box-shadow: 0 8px 32px rgba(26,45,61,0.10);
       transform: translateY(-3px);
+    }
+    .card:has(.card-title a:focus-visible) {
+      outline: 2px solid var(--teal);
+      outline-offset: 3px;
     }
     .card-img {
       width: 100%; aspect-ratio: 16/9;
@@ -162,6 +168,17 @@
       margin-bottom: 0.85rem;
       letter-spacing: 0.01em;
     }
+    .card-title a {
+      color: inherit; text-decoration: none;
+    }
+    .card-title a:focus-visible { outline: none; }
+    /* One link covers the card, so image, date, excerpt and the label are not nested links. */
+    .card-title a::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
     .card-excerpt {
       font-size: 0.88rem; line-height: 1.65;
       color: var(--muted); font-weight: 300;
@@ -180,9 +197,9 @@
       transition: border-color 0.2s;
       align-self: flex-start;
     }
-    .card-link:hover { border-color: var(--teal); }
+    .card:hover .card-link { border-color: var(--teal); }
     .card-link svg { transition: transform 0.2s; }
-    .card-link:hover svg { transform: translateX(3px); }
+    .card:hover .card-link svg { transform: translateX(3px); }
 
     /* ── ESTADO VAZIO / ERRO ── */
     .empty-state {
@@ -310,16 +327,16 @@
 
         <div class="card-body">
           <div class="card-date">{{ post.date }}</div>
-          <h2 class="card-title">{{ post.title }}</h2>
+          <h2 class="card-title"><a href="{{ post.link }}">{{ post.title }}</a></h2>
           {% if post.excerpt %}
           <p class="card-excerpt">{{ post.excerpt }}</p>
           {% endif %}
-          <a href="{{ post.link }}" class="card-link">
+          <span class="card-link">
             Ler artigo
-            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3"/>
             </svg>
-          </a>
+          </span>
         </div>
 
       </article>
