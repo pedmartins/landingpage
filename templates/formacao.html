@@ -7,10 +7,11 @@
   {% include '_google_analytics.html' %}
   <title>{{ course.name }} — {{ 'Formação' if lang == 'pt' else 'Training' }} — AI Governance Network</title>
   <meta name="description" content="{{ course.short_description }}">
-  {% set _canon = 'https://ai-gov.network/formacao/' ~ course.slug ~ ('?lang=en' if lang == 'en' else '') %}
+  {% set _canon = 'https://www.ai-gov.network' ~ ('/en' if lang == 'en' else '') ~ '/formacao/' ~ course.slug %}
   <link rel="canonical" href="{{ _canon }}">
-  <link rel="alternate" hreflang="pt-PT" href="https://ai-gov.network/formacao/{{ course.slug }}">
-  <link rel="alternate" hreflang="en-GB" href="https://ai-gov.network/formacao/{{ course.slug }}?lang=en">
+  <link rel="alternate" hreflang="pt-PT" href="https://www.ai-gov.network/formacao/{{ course.slug }}">
+  <link rel="alternate" hreflang="en" href="https://www.ai-gov.network/en/formacao/{{ course.slug }}">
+  <link rel="alternate" hreflang="x-default" href="https://www.ai-gov.network/formacao/{{ course.slug }}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="AI Governance Network">
   <meta property="og:locale" content="{{ 'en_GB' if lang == 'en' else 'pt_PT' }}">
@@ -185,8 +186,8 @@
       <li><a href="{{ '/publicacoes' if pt else '/en/publicacoes' }}">{{ 'Publicações' if pt else 'Publications' }}</a></li>
       <li>
         <div class="lang-switch">
-          <a href="/formacao/{{ course.slug }}?lang=pt" class="{{ 'current' if pt else '' }}">PT</a>
-          <a href="/formacao/{{ course.slug }}?lang=en" class="{{ '' if pt else 'current' }}">EN</a>
+          <a href="/formacao/{{ course.slug }}" class="{{ 'current' if pt else '' }}">PT</a>
+          <a href="/en/formacao/{{ course.slug }}" class="{{ '' if pt else 'current' }}">EN</a>
         </div>
       </li>
     </ul>

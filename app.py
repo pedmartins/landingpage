@@ -2,11 +2,13 @@
 import logging
 import mimetypes
 import os
+import re
 import time
 import html as html_lib
 import requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from flask import Flask, render_template, request, abort, jsonify, Response, send_from_directory
+from urllib.parse import urlencode
+from flask import Flask, render_template, request, abort, jsonify, Response, send_from_directory, redirect
 from wc_catalog import get_catalog as get_training_catalog, is_configured as training_catalog_configured
 from wc_catalog import get_course as get_training_course
 from meta_webhooks import meta_webhooks_bp
@@ -93,8 +95,6 @@ HBR_SCENARIOS = [
 ]
 
 
-import re
-
 _PT_MONTHS = {
     1: "jan", 2: "fev", 3: "mar", 4: "abr", 5: "mai", 6: "jun",
     7: "jul", 8: "ago", 9: "set", 10: "out", 11: "nov", 12: "dez",
@@ -173,7 +173,7 @@ def _home_training_en(course, edition):
         "url": (edition.get("url") or course.get("enrol_url")
                 or (course.get("enquiry") or {}).get("url") or "#"),
         "button_text": edition.get("button_text_en") or "Enrol",
-        "detail_url": f"/formacao/{course['slug']}?lang=en",
+        "detail_url": f"/en/formacao/{course['slug']}",
     }
 
 
@@ -217,12 +217,8 @@ def _clean_training_html(value):
     return value.strip()
 
 
-@app.route("/formacao/<slug>")
-def formacao(slug):
+def _render_formacao(slug, lang):
     """Detalhe de uma formação: lido do WooCommerce (cache de 15 min em wc_catalog)."""
-    lang = request.args.get("lang", "pt")
-    if lang not in ("pt", "en"):
-        lang = "pt"
     if not training_catalog_configured():
         abort(404)
     try:
@@ -264,6 +260,16 @@ def formacao(slug):
                         or (course.get("enrol_url") + "#contact" if course.get("enrol_url") else "")),
     }
     return render_template("formacao.html", course=view, lang=lang)
+
+
+@app.route("/formacao/<slug>")
+def formacao(slug):
+    return _render_formacao(slug, "pt")
+
+
+@app.route("/en/formacao/<slug>")
+def formacao_en(slug):
+    return _render_formacao(slug, "en")
 
 def parse_choice(text):
     """Extrai a opção recomendada (A/B) a partir do texto do modelo.
@@ -505,7 +511,7 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
             # Construir URL Flask em vez de usar o link do WordPress
             post_slug = p["slug"]
             if post_slug.endswith("-en"):
-                flask_link = f"/article/{post_slug[:-3]}?lang=en"
+                flask_link = f"/en/article/{post_slug[:-3]}"
             else:
                 flask_link = f"/article/{post_slug}"
 
@@ -514,6 +520,7 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
                 "title":        html_lib.unescape(p["title"]["rendered"]),
                 "excerpt":      html_lib.unescape(excerpt),
                 "date":         p["date"][:10],          # YYYY-MM-DD
+                "modified":     (p.get("modified") or p["date"])[:10],
                 "link":         flask_link,
                 "featured_img": featured_img,
                 "slug":         post_slug,
@@ -672,25 +679,30 @@ def get_wp_post_by_slug(wp_slug):
         return None
 
 
-@app.route("/article/<slug>")
-def article(slug):
-    lang = request.args.get("lang", "pt")
-    if lang not in ("pt", "en"):
-        lang = "pt"
-
+def _render_article(slug, lang):
+    base = slug[:-3] if slug.endswith("-en") else slug
     # Tenta slug com sufixo de idioma, com fallback para o slug base
     if lang == "en":
-        art = get_wp_post_by_slug(f"{slug}-en") or get_wp_post_by_slug(slug)
+        art = get_wp_post_by_slug(f"{base}-en") or get_wp_post_by_slug(base)
     else:
-        art = get_wp_post_by_slug(slug) or get_wp_post_by_slug(f"{slug}-en")
+        art = get_wp_post_by_slug(base) or get_wp_post_by_slug(f"{base}-en")
 
     if art is None:
         abort(404)
 
-    # Normalizar slug para o language switcher (slug base sem -en)
-    art["slug"] = slug
-
+    # Slug base, sem -en, para os links limpos do seletor de idioma
+    art["slug"] = base
     return render_template("article.html", article=art, lang=lang)
+
+
+@app.route("/article/<slug>")
+def article(slug):
+    return _render_article(slug, "pt")
+
+
+@app.route("/en/article/<slug>")
+def article_en(slug):
+    return _render_article(slug, "en")
 
 
 @app.route("/politica-de-privacidade")
@@ -841,7 +853,110 @@ def lab_api():
     })
 
 
-SITE_URL = os.environ.get("SITE_URL", "https://ai-gov.network").rstrip("/")
+# Domínio canónico. O apex e o http redireccionam para aqui. Não depende de
+# SITE_URL: um valor antigo no ambiente não pode voltar a publicar o apex.
+CANONICAL_ORIGIN = "https://www.ai-gov.network"
+_PUBLIC_HOSTS = {"ai-gov.network", "www.ai-gov.network"}
+_LANG_PAIRS = (
+    ("/", "/en"),
+    ("/framework", "/en/framework"),
+    ("/framework/agentes", "/en/framework/agents"),
+    ("/observatorio", "/en/observatory"),
+    ("/publicacoes", "/en/publicacoes"),
+    ("/book", "/en/book"),
+    ("/politica-de-privacidade", "/en/privacy-policy"),
+    ("/termos", "/en/terms"),
+)
+_PT_TO_EN = {pt: en for pt, en in _LANG_PAIRS}
+_PT_TO_EN["/pt"] = "/en"
+_EN_TO_PT = {en: pt for pt, en in _LANG_PAIRS}
+
+
+def _bare_path(path):
+    if path != "/" and path.endswith("/"):
+        path = path.rstrip("/")
+    return path or "/"
+
+
+def preferred_path(path, lang):
+    """Caminho limpo: sem ?lang e, no inglês, sob /en/."""
+    path = _bare_path(path)
+    article = re.fullmatch(r"(?:/en)?/article/([^/]+)", path)
+    if article:
+        base = article.group(1)
+        if base.endswith("-en"):
+            base = base[:-3]
+        pt, en = f"/article/{base}", f"/en/article/{base}"
+        if lang == "en" or (lang is None and path.startswith("/en/")):
+            return en
+        return pt
+    training = re.fullmatch(r"(?:/en)?/formacao/([^/]+)", path)
+    if training:
+        slug = training.group(1)
+        pt, en = f"/formacao/{slug}", f"/en/formacao/{slug}"
+        if lang == "en" or (lang is None and path.startswith("/en/")):
+            return en
+        return pt
+    category = re.fullmatch(r"(?:/en)?/publicacoes/([^/]+)", path)
+    if category:
+        slug = category.group(1)
+        pt, en = f"/publicacoes/{slug}", f"/en/publicacoes/{slug}"
+        if lang == "en" or (lang is None and path.startswith("/en/")):
+            return en
+        return pt
+    if lang == "en":
+        return _PT_TO_EN.get(path, path)
+    if lang == "pt":
+        if path == "/pt":
+            return "/"
+        return _EN_TO_PT.get(path, path)
+    return path
+
+
+def _redirect_exempt(path):
+    bare = _bare_path(path)
+    return bare in {
+        f"/{META_DOMAIN_VERIFICATION}.html",
+        "/.well-known/roguelogics-verify.txt",
+        "/webhooks/meta",
+    }
+
+
+@app.before_request
+def redirect_to_canonical_url():
+    """301 para https://www.ai-gov.network e para o caminho sem ?lang.
+
+    O healthcheck do Railway fala com o contentor por HTTP num host interno,
+    por isso o redirect só olha para os hosts públicos. Os ficheiros de
+    verificação ficam de fora: são pedidos no apex e em www.
+    """
+    if request.method not in ("GET", "HEAD"):
+        return None
+    if _redirect_exempt(request.path):
+        return None
+
+    lang = request.args.get("lang")
+    if lang not in ("en", "pt"):
+        lang = None
+    target = preferred_path(request.path, lang)
+    host = (request.host or "").split(":")[0].lower()
+    public = host in _PUBLIC_HOSTS
+    proto = (request.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+    need_www = host == "ai-gov.network"
+    need_https = public and proto == "http"
+    path_changed = _bare_path(request.path) != target
+    if not (need_www or need_https or path_changed or lang):
+        return None
+
+    query = [(key, value) for key, value in request.args.items(multi=True)
+             if not (key == "lang" and value in ("en", "pt"))]
+    if public or need_www:
+        location = CANONICAL_ORIGIN + target
+    else:
+        location = target
+    if query:
+        location += "?" + urlencode(query)
+    return redirect(location, code=301)
 
 # Imagem social por omissão (Open Graph) — usa a imagem em destaque do
 # artigo mais recente. Cacheada em processo para evitar chamadas ao WP a
@@ -881,7 +996,8 @@ def favicon():
 
 # Ficheiro de verificação de domínio da Meta (Facebook Business). O corpo tem
 # de ser exactamente o token, sem HTML e sem newline final. A Meta pede o
-# ficheiro na raiz, em www e no apex; não há redirect por host nesta rota.
+# ficheiro na raiz, em www e no apex, por isso esta rota não segue o redirect
+# do apex para www.
 META_DOMAIN_VERIFICATION = "blj9d2hmf73otrtcilhc7x0ncqix03"
 
 
@@ -900,7 +1016,8 @@ def meta_domain_verification():
 
 # Verificação RogueLogics. Ficheiro estático em static/.well-known (o git e o
 # Nixpacks incluem pastas com ponto; não há .dockerignore). Rota explícita na
-# raiz, sem redirect por host nem por idioma.
+# raiz. O verificador pede o ficheiro no apex e em www, por isso esta rota
+# não segue o redirect do apex para www.
 ROGUELOGICS_VERIFY = "78023cdc952e3ddd0a77f356c62ad4e376c76d0b"
 
 
@@ -929,57 +1046,89 @@ def robots():
         "User-agent: *",
         "Allow: /",
         "",
-        f"Sitemap: {SITE_URL}/sitemap.xml",
+        f"Sitemap: {CANONICAL_ORIGIN}/sitemap.xml",
     ]) + "\n"
     return Response(body, mimetype="text/plain")
 
 
+def _xml_escape(value):
+    return (value.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def _sitemap_url(path, lastmod, pt, en):
+    loc = _xml_escape(CANONICAL_ORIGIN + path)
+    lines = ["  <url>", f"    <loc>{loc}</loc>", f"    <lastmod>{lastmod}</lastmod>"]
+    if pt and en:
+        for hreflang, href in (
+            ("pt-PT", CANONICAL_ORIGIN + pt),
+            ("en", CANONICAL_ORIGIN + en),
+            ("x-default", CANONICAL_ORIGIN + pt),
+        ):
+            lines.append(
+                f'    <xhtml:link rel="alternate" hreflang="{hreflang}" '
+                f'href="{_xml_escape(href)}"/>'
+            )
+    lines.append("  </url>")
+    return "\n".join(lines)
+
+
 @app.route("/sitemap.xml")
 def sitemap():
-    """Sitemap dinâmico: rotas estáticas (PT/EN) + artigos do WordPress.
-    Resiliente — se a API do WP falhar, devolve na mesma as rotas estáticas.
+    """Sitemap dinâmico: rotas estáticas (PT/EN) + formações + artigos.
+    Só URLs https://www, sem ?lang. Resiliente se o WordPress falhar.
     """
-    static_paths = [
-        "/", "/en",
-        "/framework", "/en/framework",
-        "/framework/agentes", "/en/framework/agents",
-        "/observatorio", "/en/observatory",
-        "/publicacoes", "/en/publicacoes",
-        "/book", "/en/book",
-        "/lab",
-        "/politica-de-privacidade", "/en/privacy-policy",
-        "/termos", "/en/terms",
-        # /webhooks/meta fica de fora: é um callback, não uma página.
-    ]
-    urls = list(static_paths)
+    static_lastmod = "2026-12-07"
+    pairs = list(_LANG_PAIRS) + [("/lab", None)]
+    entries = []
+    for pt, en in pairs:
+        entries.append((pt, static_lastmod, pt, en))
+        if en:
+            entries.append((en, static_lastmod, pt, en))
 
     try:
         if training_catalog_configured():
-            urls += [f"/formacao/{c['slug']}" for c in get_training_catalog()]
+            for course in get_training_catalog():
+                pt = f"/formacao/{course['slug']}"
+                en = f"/en/formacao/{course['slug']}"
+                entries.append((pt, static_lastmod, pt, en))
+                entries.append((en, static_lastmod, pt, en))
     except Exception:
         pass
 
     try:
-        seen = set()
-        for tag in ("lang-pt", "lang-en"):
-            for p in get_wp_posts(per_page=50, category_slug="ai-gov", tag_slug=tag):
-                link = p.get("link", "")
-                if link and link not in seen:
-                    seen.add(link)
-                    urls.append(link)
+        articles = {}
+        for tag, language in (("lang-pt", "pt"), ("lang-en", "en")):
+            for post in get_wp_posts(per_page=50, category_slug="ai-gov", tag_slug=tag):
+                slug = post.get("slug") or ""
+                base = slug[:-3] if slug.endswith("-en") else slug
+                if not base:
+                    continue
+                slot = articles.setdefault(base, {})
+                slot[language] = post.get("modified") or post.get("date") or static_lastmod
+        for base, dates in articles.items():
+            pt = f"/article/{base}"
+            en = f"/en/article/{base}"
+            pt_date = dates.get("pt") or dates.get("en") or static_lastmod
+            en_date = dates.get("en") or pt_date
+            entries.append((pt, pt_date, pt, en))
+            entries.append((en, en_date, pt, en))
     except Exception:
         pass
 
     xml = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        'xmlns:xhtml="http://www.w3.org/1999/xhtml">',
     ]
-    for u in urls:
-        loc = (SITE_URL + u).replace("&", "&amp;")
-        xml.append(f"  <url><loc>{loc}</loc></url>")
+    seen = set()
+    for path, lastmod, pt, en in entries:
+        if path in seen:
+            continue
+        seen.add(path)
+        xml.append(_sitemap_url(path, lastmod, pt if en else None, en))
     xml.append("</urlset>")
-
-    return Response("\n".join(xml), mimetype="application/xml")
+    return Response("\n".join(xml) + "\n", mimetype="application/xml")
 
 
 if __name__ == "__main__":
