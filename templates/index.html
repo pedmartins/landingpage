@@ -554,6 +554,16 @@
     .fw-card.obs-card{ position:relative; text-decoration:none; transition:border-color .2s, box-shadow .2s; }
     .obs-card-hit{ position:absolute; inset:0; z-index:1; }
     .fw-card.obs-card:hover{ border-color:rgba(26,158,138,.55); box-shadow:0 28px 78px rgba(26,45,61,.21); }
+
+    a.tl-card{ text-decoration:none; color:inherit; cursor:pointer; transition:border-color .2s, box-shadow .2s; }
+    a.tl-card:hover{ border-color:rgba(26,158,138,.55); box-shadow:0 28px 78px rgba(26,45,61,.21); }
+    .tl-list{ list-style:none; margin:34px 56px 0; padding:0; display:flex; flex-direction:column; }
+    .tl-item{ display:grid; grid-template-columns:250px 1fr; gap:28px; align-items:start; padding:28px 0; border-top:1px solid var(--line); }
+    .tl-item:last-child{ border-bottom:1px solid var(--line); }
+    .tl-date{ font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:34px; line-height:.95; letter-spacing:.01em; text-transform:uppercase; color:var(--teal); }
+    .tl-item:nth-child(even) .tl-date{ color:var(--orange); }
+    .tl-label{ font-size:24px; line-height:1.35; color:var(--navy); font-weight:400; }
+    .tl-foot{ margin-top:auto; padding:32px 56px 40px; font-family:'Barlow Condensed',sans-serif; font-size:18px; letter-spacing:.12em; text-transform:uppercase; color:var(--teal); font-weight:700; }
     .obs-top{ display:flex; align-items:center; justify-content:space-between; padding:30px 56px; border-bottom:1px solid var(--line); }
     .obs-brand{ font-family:'Barlow Condensed',sans-serif; font-size:18px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; color:var(--navy); }
     .obs-live{ display:inline-flex; align-items:center; gap:10px; font-size:14px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--teal-dark); }
@@ -657,7 +667,8 @@ Da visão estratégica à excelência operacional — perspetivas e frameworks. 
 
             {% include 'carrousel/slide_00_observatorio.html' %}
             {% include 'carrousel/slide_01_leaving_policy_layer.html' %}
-            {% include 'carrousel/slide_03_aiact.html' %}
+            {% include 'carrousel/slide_nis2.html' %}
+            {% include 'carrousel/slide_aiact.html' %}
 
           </div>
         </div>
@@ -667,7 +678,7 @@ Da visão estratégica à excelência operacional — perspetivas e frameworks. 
         </button>
 
         <div class="fw-dots" id="fwDots"></div>
-        <div class="fw-counter" id="fwCounter">1 / 3</div>
+        <div class="fw-counter" id="fwCounter">1 / 4</div>
       </div>
     </div>
 
