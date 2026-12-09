@@ -1,20 +1,20 @@
-{# Consentimento de cookies — Lei n.º 41/2004, art. 5.º, e RGPD, art. 7.º.
-   Google Consent Mode v2 em modo básico: o contentor GTM carrega em todas as
-   visitas, para o Tag Assistant conseguir ligar sem aceitar o aviso. As
-   etiquetas GA4 ficam bloqueadas no GTM até analytics_storage ser granted
-   ("Require additional consent"). O estado por omissão é denied; quem já
-   aceitou recebe o update antes do pedido a gtm.js.
+{# Consentimento de cookies.
+   Por omissão os consentimentos opcionais estão concedidos (ad_storage,
+   ad_user_data, ad_personalization, analytics_storage). functionality_storage
+   e security_storage ficam sempre concedidos. Para os retirar, o visitante
+   abre as preferências e escolhe «Apenas os necessários»: isso faz o update
+   denied e apaga os cookies de estatística. Quem já escolheu só os necessários
+   recebe esse update antes do pedido a gtm.js.
    A escolha fica no cookie técnico "aigov_consent" (cerca de 6 meses).
-   Para voltar a pedir consentimento a todos (por exemplo, se mudarem as finalidades),
-   altere CONSENT_VERSION. #}
+   Para voltar a perguntar a todos, altere CONSENT_VERSION. #}
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
   gtag('consent', 'default', {
-    ad_storage: 'denied',
-    ad_user_data: 'denied',
-    ad_personalization: 'denied',
-    analytics_storage: 'denied',
+    ad_storage: 'granted',
+    ad_user_data: 'granted',
+    ad_personalization: 'granted',
+    analytics_storage: 'granted',
     functionality_storage: 'granted',
     security_storage: 'granted'
   });
@@ -37,15 +37,26 @@
     return { analytics: v.a === '1', at: v.t };
   }
 
-  // Quem já aceitou: granted imediatamente a seguir ao default, antes do gtm.js.
+  function optionalConsent(granted) {
+    var state = granted ? 'granted' : 'denied';
+    return {
+      ad_storage: state,
+      ad_user_data: state,
+      ad_personalization: state,
+      analytics_storage: state
+    };
+  }
+
+  // Quem já escolheu «Apenas os necessários»: denied antes do gtm.js.
+  // Sem cookie, ou com aceitação gravada, fica o default granted.
   var initial = readChoice();
-  if (initial && initial.analytics) {
-    gtag('consent', 'update', { analytics_storage: 'granted' });
+  if (initial && !initial.analytics) {
+    gtag('consent', 'update', optionalConsent(false));
   }
   gtag('js', new Date());
 
-  // O contentor carrega sempre, uma vez, antes do aviso. O GA4 não dispara
-  // enquanto analytics_storage estiver denied (consentimento adicional no GTM).
+  // O contentor carrega sempre, uma vez, antes do aviso. Com o default granted
+  // o GA4 pode disparar; «Apenas os necessários» passa estes sinais a denied.
   if (!window.__aiGovGtmLoaded) {
     window.__aiGovGtmLoaded = true;
     window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
@@ -61,16 +72,16 @@
   var en = (document.documentElement.getAttribute('lang') || '').toLowerCase().indexOf('en') === 0;
   var T = en ? {
     title: 'Statistics cookies',
-    body: 'We use Google Analytics to understand, in aggregate, how the site is used. It is only switched on if you accept; if you decline, the site works just the same. You can change your mind at any time via ‘Cookie preferences’ in the footer.',
+    body: 'We use Google Analytics to understand, in aggregate, how the site is used. These consents are on by default. To turn them off, choose ‘Necessary only’. You can change this at any time via ‘Cookie preferences’ in the footer.',
     more: 'Privacy policy', moreHref: '/en/privacy-policy#cookies',
-    accept: 'Accept', decline: 'Decline',
-    current: 'Current choice: ', yes: 'accepted', no: 'declined', label: 'Cookie consent'
+    accept: 'Accept', decline: 'Necessary only',
+    current: 'Current choice: ', yes: 'accepted', no: 'necessary only', label: 'Cookie consent'
   } : {
     title: 'Cookies de estatística',
-    body: 'Usamos o Google Analytics para perceber, de forma agregada, como o sítio é utilizado. Só o ativamos se aceitar; se recusar, o sítio funciona da mesma forma. Pode mudar de ideias a qualquer momento em «Preferências de cookies», no rodapé.',
+    body: 'Usamos o Google Analytics para perceber, de forma agregada, como o sítio é utilizado. Estes consentimentos estão ativos por omissão. Para os retirar, escolha «Apenas os necessários». Pode voltar a mudar em «Preferências de cookies», no rodapé.',
     more: 'Política de privacidade', moreHref: '/politica-de-privacidade#cookies',
-    accept: 'Aceitar', decline: 'Recusar',
-    current: 'Escolha atual: ', yes: 'aceite', no: 'recusado', label: 'Consentimento de cookies'
+    accept: 'Aceitar', decline: 'Apenas os necessários',
+    current: 'Escolha atual: ', yes: 'aceite', no: 'apenas os necessários', label: 'Consentimento de cookies'
   };
 
   function writeChoice(analytics) {
@@ -94,12 +105,8 @@
   }
 
   function apply(analytics) {
-    if (analytics) {
-      gtag('consent', 'update', { analytics_storage: 'granted' });
-    } else {
-      gtag('consent', 'update', { analytics_storage: 'denied' });
-      deleteAnalyticsCookies();
-    }
+    gtag('consent', 'update', optionalConsent(analytics));
+    if (!analytics) deleteAnalyticsCookies();
   }
 
   var banner = null;
