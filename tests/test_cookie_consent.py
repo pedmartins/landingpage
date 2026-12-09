@@ -1,4 +1,4 @@
-"""Consent Mode básico: o contentor GTM carrega sempre; o GA4 espera por analytics_storage."""
+"""Consentimentos opcionais concedidos por omissão; «Apenas os necessários» retira-os."""
 import os
 import re
 import sys
@@ -28,19 +28,25 @@ ARTICLE = {
 
 
 def _assert_consent_mode_basic(html, label):
-    """O default denied precede o update de quem já aceitou, e esse update precede o gtm.js."""
+    """O default granted precede o update de quem escolheu só os necessários, e esse update precede o gtm.js."""
     default_at = html.find("gtag('consent', 'default'")
-    denied_at = html.find("analytics_storage: 'denied'", default_at)
-    stored_grant_at = html.find("if (initial && initial.analytics)")
+    default_end = html.find("</script>", default_at)
+    default_block = html[default_at:default_end]
+    for key in ("ad_storage", "ad_user_data", "ad_personalization", "analytics_storage",
+                "functionality_storage", "security_storage"):
+        assert f"{key}: 'granted'" in default_block, label
+    assert "'denied'" not in default_block, label
+    stored_deny_at = html.find("if (initial && !initial.analytics)")
     gtm_at = html.find("https://www.googletagmanager.com/gtm.js?id=' + GTM_ID")
     banner_at = html.find("function openBanner")
-    assert 0 <= default_at < denied_at < stored_grant_at < gtm_at < banner_at, label
+    assert 0 <= default_at < stored_deny_at < gtm_at < banner_at, label
+    assert "Apenas os necessários" in html, label
+    assert "Necessary only" in html, label
 
     apply_at = html.find("function apply(analytics)")
     apply_src = html[apply_at:html.find("function closeBanner")]
     assert "loadGtm" not in apply_src, label
-    assert "gtag('consent', 'update', { analytics_storage: 'granted' })" in apply_src, label
-    assert "gtag('consent', 'update', { analytics_storage: 'denied' })" in apply_src, label
+    assert "optionalConsent(analytics)" in apply_src, label
     assert "deleteAnalyticsCookies()" in apply_src, label
     assert "function loadGtm" not in html, label
     assert html.count("googletagmanager.com/gtm.js") == 1, label
@@ -65,7 +71,7 @@ def client(monkeypatch):
 
 
 @pytest.mark.parametrize("path", PAGES)
-def test_gtm_loads_for_every_visitor_with_consent_default_denied(client, path):
+def test_gtm_loads_for_every_visitor_with_consent_default_granted(client, path):
     resp = client.get(path)
     assert resp.status_code == 200, path
     _assert_consent_mode_basic(resp.get_data(as_text=True), path)
@@ -130,12 +136,13 @@ def test_banner_and_privacy_copy_stay_bilingual(client):
     en = client.get("/en").get_data(as_text=True)
     assert "Preferências de cookies" in home
     assert "Cookies de estatística" in home
-    assert "Aceitar" in home and "Recusar" in home
+    assert "Aceitar" in home and "Apenas os necessários" in home
     assert "Cookie preferences" in en
     assert "Statistics cookies" in en
-    assert "Accept" in en and "Decline" in en
+    assert "Accept" in en and "Necessary only" in en
 
     pt = client.get("/politica-de-privacidade").get_data(as_text=True)
     en_privacy = client.get("/en/privacy-policy").get_data(as_text=True)
-    assert "nenhum destes serviços é carregado, e nada é enviado à Google, antes de clicar em «Aceitar»" in pt
-    assert "neither service is loaded, and nothing is sent to Google, until you click “Accept”" in en_privacy
+    assert "escolha «Apenas os necessários»" in pt
+    assert "choose “Necessary only”" in en_privacy
+    assert "antes de clicar em «Aceitar»" not in pt
