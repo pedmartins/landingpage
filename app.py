@@ -38,6 +38,31 @@ def lead_plain(value):
     return re.sub(r"\s+", " ", text).strip()
 
 
+_P_BOUNDARY = re.compile(r"</p>\s*<p[^>]*>", re.IGNORECASE)
+_P_TAG = re.compile(r"</?p[^>]*>", re.IGNORECASE)
+
+
+def normalize_excerpt(raw):
+    """Guarda as quebras do excerto, venham como <br> ou como parágrafos.
+
+    O WordPress devolve excerpt.rendered com um <p> por parágrafo. Remover
+    as tags e trocar as mudanças de linha por espaços colapsava essas quebras
+    em dois espaços, e o filtro do template já não encontrava nenhum <br>.
+    """
+    text = html_lib.unescape(raw or "")
+    text = _BR_TAG.sub("\n", text)
+    text = _P_BOUNDARY.sub("\n", text)
+    text = _P_TAG.sub("", text)
+    if text.rstrip().endswith("[&hellip;]"):
+        text = text.rstrip()[:-10].rstrip() + "…"
+    parts = []
+    for part in re.split(r"\n+", text):
+        part = re.sub(r"[ \t]+", " ", part).strip()
+        if part:
+            parts.append(part)
+    return "<br>".join(parts)
+
+
 # gunicorn não está em debug; sem isto o resumo dos webhooks (INFO) não aparece.
 app.logger.setLevel(logging.INFO)
 # Callback da Meta. Sem sessão nem CSRF: a Meta autentica-se com o token
@@ -518,16 +543,7 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
             # Miniatura do cartão (ACF card_thumbnail → CARD_THUMBNAILS → destaque)
             featured_img = resolve_card_thumbnail(p, featured_img)
 
-            # Excerto — limpar tags HTML residuais
-            excerpt_raw = p.get("excerpt", {}).get("rendered", "")
-            excerpt = (
-                excerpt_raw
-                .replace("<p>", "").replace("</p>", "")
-                .replace("\n", " ")
-                .strip()
-            )
-            if excerpt.endswith("[&hellip;]"):
-                excerpt = excerpt[:-10].rstrip() + "…"
+            excerpt = normalize_excerpt(p.get("excerpt", {}).get("rendered", ""))
 
             # Construir URL Flask em vez de usar o link do WordPress
             post_slug = p["slug"]
@@ -539,7 +555,7 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
             result.append({
                 "id":           p["id"],
                 "title":        html_lib.unescape(p["title"]["rendered"]),
-                "excerpt":      html_lib.unescape(excerpt),
+                "excerpt":      excerpt,
                 "date":         p["date"][:10],          # YYYY-MM-DD
                 "modified":     (p.get("modified") or p["date"])[:10],
                 "link":         flask_link,
@@ -662,16 +678,7 @@ def get_wp_post_by_slug(wp_slug):
         except (KeyError, TypeError):
             pass
 
-        # Excerto
-        excerpt_raw = p.get("excerpt", {}).get("rendered", "")
-        excerpt = (
-            excerpt_raw
-            .replace("<p>", "").replace("</p>", "")
-            .replace("\n", " ")
-            .strip()
-        )
-        if excerpt.endswith("[&hellip;]"):
-            excerpt = excerpt[:-10].rstrip() + "…"
+        excerpt = normalize_excerpt(p.get("excerpt", {}).get("rendered", ""))
 
         # Autor
         author = {}
@@ -689,7 +696,7 @@ def get_wp_post_by_slug(wp_slug):
             "title":     html_lib.unescape(p["title"]["rendered"]),
             "slug":      p["slug"],
             "date":      p["date"][:10],
-            "excerpt":   html_lib.unescape(excerpt),
+            "excerpt":   excerpt,
             "content":   p["content"]["rendered"],
             "tags":      tags,
             "image_url": featured_img,
