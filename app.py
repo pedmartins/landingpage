@@ -4,6 +4,8 @@ import mimetypes
 import os
 import re
 import time
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 import html as html_lib
 import requests
 from markupsafe import Markup, escape
@@ -36,6 +38,25 @@ def lead_plain(value):
     """Tira as quebras <br> e junta o texto com um espaço, para meta e Open Graph."""
     text = _BR_TAG.sub(" ", "" if value is None else str(value))
     return re.sub(r"\s+", " ", text).strip()
+
+
+def lisbon_today():
+    return datetime.now(ZoneInfo("Europe/Lisbon")).date()
+
+
+def milestone_passed(value, today=None):
+    """True quando o dia já acabou, ou, se a data for só mês, quando esse mês acabou."""
+    today = today or lisbon_today()
+    parts = [int(part) for part in str(value).split("-")]
+    if len(parts) == 2:
+        year, month = parts
+        boundary = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+        return today >= boundary
+    year, month, day = parts
+    return today > date(year, month, day)
+
+
+app.jinja_env.filters["milestone_passed"] = milestone_passed
 
 
 _P_BOUNDARY = re.compile(r"</p>\s*<p[^>]*>", re.IGNORECASE)
