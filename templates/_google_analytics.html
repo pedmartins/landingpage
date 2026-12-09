@@ -1,64 +1,206 @@
-{# Consentimento de cookies: Google Consent Mode v2 + consentmanager.net (bloqueio semiautomático).
-   Lei n.º 41/2004, art. 5.º (consentimento prévio), RGPD, arts. 4.º, 11), e 7.º, e TJUE C-673/17
-   (Planet49): sem escolha do visitante não há consentimento.
-   1. Estado por omissão, em todas as regiões: consentimentos opcionais denied até o visitante
-      aceitar no aviso da consentmanager. O RGPD aplica-se ao responsável estabelecido na UE,
-      seja de onde for o visitante (art. 3.º, n.º 1), e a CMP está configurada com
-      gdprAppliesGlobally = true. functionality_storage e security_storage ficam sempre concedidos.
-   2. O aviso, a escolha e o registo do consentimento são da consentmanager
-      (_consentmanager.html). A CMP envia o gtag('consent', 'update', …) quando o visitante escolhe.
-   3. O contentor GTM carrega depois do estado por omissão e da CMP. As etiquetas GA4 respeitam
-      analytics_storage; sem consentimento não há cookies de estatística.
-   No painel da CMP: Google Consent Mode ativo, Google Analytics na lista de fornecedores e
-   botões «Aceitar» e «Rejeitar» com o mesmo destaque na primeira camada. #}
+{# Consentimento de cookies — Lei n.º 41/2004, art. 5.º, e RGPD, art. 7.º.
+   Google Consent Mode v2 em modo básico: o contentor GTM carrega em todas as
+   visitas, para o Tag Assistant conseguir ligar sem aceitar o aviso. As
+   etiquetas GA4 ficam bloqueadas no GTM até analytics_storage ser granted
+   ("Require additional consent"). O estado por omissão é denied; quem já
+   aceitou recebe o update antes do pedido a gtm.js.
+   A escolha fica no cookie técnico "aigov_consent" (cerca de 6 meses).
+   Para voltar a pedir consentimento a todos (por exemplo, se mudarem as finalidades),
+   altere CONSENT_VERSION. #}
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}
-
   gtag('consent', 'default', {
     ad_storage: 'denied',
     ad_user_data: 'denied',
     ad_personalization: 'denied',
     analytics_storage: 'denied',
     functionality_storage: 'granted',
-    security_storage: 'granted',
-    wait_for_update: 500
+    security_storage: 'granted'
   });
-
-  gtag('set', 'ads_data_redaction', true);
-
-  // A CMP escolhe a língua do aviso a partir do atributo lang da página (pt/en).
-  window.cmp_langdetect = 1;
 </script>
-{% include '_consentmanager.html' %}
 <script>
 (function () {
-  if (window.__aiGovGtmLoaded) return;
-  window.__aiGovGtmLoaded = true;
+  if (window.aiGovConsent) return;
   var GTM_ID = 'GTM-KHJLJQVL';
+  var COOKIE = 'aigov_consent';
+  var CONSENT_VERSION = '2026-12-09';
 
-  gtag('js', new Date());
-  window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
-  var gtmScript = document.createElement('script');
-  gtmScript.async = true;
-  gtmScript.src = 'https://www.googletagmanager.com/gtm.js?id=' + GTM_ID;
-  document.head.appendChild(gtmScript);
-
-  // Limpa o cookie do aviso anterior (aigov_consent), substituído pela consentmanager.
-  if (/(?:^|; )aigov_consent=/.test(document.cookie)) {
-    var d = /(^|\.)ai-gov\.network$/.test(location.hostname) ? '; Domain=.ai-gov.network' : '';
-    document.cookie = 'aigov_consent=; Max-Age=0; Path=/' + d;
+  function readChoice() {
+    var m = document.cookie.match(new RegExp('(?:^|; )' + COOKIE + '=([^;]*)'));
+    if (!m) return null;
+    var v = {};
+    decodeURIComponent(m[1]).split('&').forEach(function (kv) {
+      var p = kv.split('='); v[p[0]] = p[1];
+    });
+    if (v.v !== CONSENT_VERSION) return null;
+    return { analytics: v.a === '1', at: v.t };
   }
 
-  // «Preferências de cookies» no rodapé: reabre o aviso da consentmanager.
-  document.addEventListener('click', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('[data-cookie-preferences]') : null;
-    if (!t) return;
-    e.preventDefault();
-    if (typeof window.__cmp === 'function') window.__cmp('showScreen');
-  });
+  // Quem já aceitou: granted imediatamente a seguir ao default, antes do gtm.js.
+  var initial = readChoice();
+  if (initial && initial.analytics) {
+    gtag('consent', 'update', { analytics_storage: 'granted' });
+  }
+  gtag('js', new Date());
+
+  // O contentor carrega sempre, uma vez, antes do aviso. O GA4 não dispara
+  // enquanto analytics_storage estiver denied (consentimento adicional no GTM).
+  if (!window.__aiGovGtmLoaded) {
+    window.__aiGovGtmLoaded = true;
+    window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+    var gtmScript = document.createElement('script');
+    gtmScript.async = true;
+    gtmScript.src = 'https://www.googletagmanager.com/gtm.js?id=' + GTM_ID;
+    document.head.appendChild(gtmScript);
+  }
+
+  var MAX_AGE = 60 * 60 * 24 * 182;
+  var host = location.hostname;
+  var siteDomain = /(^|\.)ai-gov\.network$/.test(host) ? '.ai-gov.network' : '';
+  var en = (document.documentElement.getAttribute('lang') || '').toLowerCase().indexOf('en') === 0;
+  var T = en ? {
+    title: 'Statistics cookies',
+    body: 'We use Google Analytics to understand, in aggregate, how the site is used. It is only switched on if you accept; if you decline, the site works just the same. You can change your mind at any time via ‘Cookie preferences’ in the footer.',
+    more: 'Privacy policy', moreHref: '/en/privacy-policy#cookies',
+    accept: 'Accept', decline: 'Decline',
+    current: 'Current choice: ', yes: 'accepted', no: 'declined', label: 'Cookie consent'
+  } : {
+    title: 'Cookies de estatística',
+    body: 'Usamos o Google Analytics para perceber, de forma agregada, como o sítio é utilizado. Só o ativamos se aceitar; se recusar, o sítio funciona da mesma forma. Pode mudar de ideias a qualquer momento em «Preferências de cookies», no rodapé.',
+    more: 'Política de privacidade', moreHref: '/politica-de-privacidade#cookies',
+    accept: 'Aceitar', decline: 'Recusar',
+    current: 'Escolha atual: ', yes: 'aceite', no: 'recusado', label: 'Consentimento de cookies'
+  };
+
+  function writeChoice(analytics) {
+    var value = encodeURIComponent('v=' + CONSENT_VERSION + '&a=' + (analytics ? '1' : '0') +
+                                   '&t=' + Math.floor(Date.now() / 1000));
+    document.cookie = COOKIE + '=' + value + '; Max-Age=' + MAX_AGE + '; Path=/; SameSite=Lax' +
+                      (siteDomain ? '; Domain=' + siteDomain : '') +
+                      (location.protocol === 'https:' ? '; Secure' : '');
+  }
+
+  function deleteAnalyticsCookies() {
+    var domains = ['', host, '.' + host];
+    if (siteDomain) domains.push(siteDomain, siteDomain.slice(1));
+    document.cookie.split('; ').forEach(function (c) {
+      var name = c.split('=')[0];
+      if (!/^(_ga|_ga_.+|_gid|_gat.*)$/.test(name)) return;
+      domains.forEach(function (d) {
+        document.cookie = name + '=; Max-Age=0; Path=/' + (d ? '; Domain=' + d : '');
+      });
+    });
+  }
+
+  function apply(analytics) {
+    if (analytics) {
+      gtag('consent', 'update', { analytics_storage: 'granted' });
+    } else {
+      gtag('consent', 'update', { analytics_storage: 'denied' });
+      deleteAnalyticsCookies();
+    }
+  }
+
+  var banner = null;
+  function closeBanner() {
+    if (banner) { banner.parentNode.removeChild(banner); banner = null; }
+  }
+
+  function choose(analytics) {
+    writeChoice(analytics);
+    apply(analytics);
+    closeBanner();
+  }
+
+  function openBanner(fromFooter) {
+    closeBanner();
+    var current = readChoice();
+    banner = document.createElement('div');
+    banner.className = 'aigov-consent';
+    banner.setAttribute('role', 'dialog');
+    banner.setAttribute('aria-modal', 'false');
+    banner.setAttribute('aria-labelledby', 'aigov-consent-title');
+    banner.innerHTML =
+      '<p class="aigov-consent__title" id="aigov-consent-title"></p>' +
+      '<p class="aigov-consent__body"></p>' +
+      '<p class="aigov-consent__state"></p>' +
+      '<div class="aigov-consent__actions">' +
+        '<button type="button" class="aigov-consent__btn" data-consent="decline"></button>' +
+        '<button type="button" class="aigov-consent__btn" data-consent="accept"></button>' +
+      '</div>';
+    banner.querySelector('.aigov-consent__title').textContent = T.title;
+    var body = banner.querySelector('.aigov-consent__body');
+    body.appendChild(document.createTextNode(T.body + ' '));
+    var a = document.createElement('a');
+    a.href = T.moreHref; a.textContent = T.more;
+    body.appendChild(a);
+    var state = banner.querySelector('.aigov-consent__state');
+    if (current) state.textContent = T.current + (current.analytics ? T.yes : T.no);
+    else state.parentNode.removeChild(state);
+    banner.querySelector('[data-consent="decline"]').textContent = T.decline;
+    banner.querySelector('[data-consent="accept"]').textContent = T.accept;
+    banner.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-consent]');
+      if (b) choose(b.getAttribute('data-consent') === 'accept');
+    });
+    document.body.appendChild(banner);
+    if (fromFooter) banner.querySelector('[data-consent]').focus();
+  }
+
+  window.aiGovConsent = {
+    open: function () { openBanner(true); },
+    get: readChoice
+  };
+
+  function onReady() {
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest && e.target.closest('[data-cookie-preferences]');
+      if (t) { e.preventDefault(); openBanner(true); }
+    });
+    if (!readChoice()) openBanner(false);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady);
+  else onReady();
 })();
 </script>
+<style>
+  .aigov-consent {
+    position: fixed; z-index: 1000;
+    left: 1rem; bottom: 1rem;
+    max-width: 30rem; width: calc(100% - 2rem);
+    padding: 1.1rem 1.25rem 1.15rem;
+    background: #ffffff; color: #1a2d3d;
+    border: 1px solid rgba(26, 45, 61, 0.14);
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(26, 45, 61, 0.16);
+    font-family: 'Barlow', sans-serif;
+    font-size: 0.92rem; line-height: 1.55; font-weight: 400;
+  }
+  .aigov-consent p { margin: 0 0 0.6rem; }
+  .aigov-consent__title {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-weight: 700; font-size: 1.05rem;
+    letter-spacing: 0.04em; text-transform: uppercase;
+  }
+  .aigov-consent__state { color: #5a6a78; font-size: 0.85rem; }
+  .aigov-consent a { color: #0d6e5f; text-decoration: underline; text-underline-offset: 2px; }
+  .aigov-consent__actions { display: flex; gap: 0.6rem; margin-top: 0.85rem; }
+  .aigov-consent__btn {
+    flex: 1 1 0;
+    padding: 0.6rem 1rem;
+    border: 1px solid #1a2d3d; border-radius: 4px;
+    background: #1a2d3d; color: #ffffff;
+    font-family: 'Barlow', sans-serif; font-size: 0.92rem; font-weight: 500;
+    letter-spacing: 0.03em; cursor: pointer;
+  }
+  .aigov-consent__btn:hover { background: #0d6e5f; border-color: #0d6e5f; }
+  .aigov-consent__btn:focus-visible { outline: 2px solid #1a9e8a; outline-offset: 2px; }
+  @media (max-width: 520px) {
+    .aigov-consent { left: 0.5rem; bottom: 0.5rem; width: calc(100% - 1rem); }
+  }
+  @media print { .aigov-consent { display: none; } }
+</style>
 <script>
 /* Funil: regista cada clique em links como evento "cta_click" no dataLayer.
    No GTM: acionador "Evento personalizado" = cta_click -> etiqueta "Evento GA4"

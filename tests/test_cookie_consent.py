@@ -1,7 +1,4 @@
-"""Consent Mode v2 + consentmanager.net (bloqueio semiautomático).
-
-Em todas as regiões, os consentimentos opcionais ficam denied até o visitante aceitar.
-"""
+"""Consent Mode básico: o contentor GTM carrega sempre; o GA4 espera por analytics_storage."""
 import os
 import re
 import sys
@@ -29,49 +26,32 @@ ARTICLE = {
     "author": {},
 }
 
-OPTIONAL = ("ad_storage", "ad_user_data", "ad_personalization", "analytics_storage")
 
-
-def _consent_defaults(html):
-    blocks = []
-    start = 0
-    while True:
-        at = html.find("gtag('consent', 'default'", start)
-        if at < 0:
-            return blocks
-        end = html.find("});", at)
-        blocks.append((at, html[at:end]))
-        start = end
-
-
-def _assert_consent_setup(html, label):
-    # Um único default, global: tudo o que é opcional fica denied, sem exceções por região.
-    defaults = _consent_defaults(html)
-    assert len(defaults) == 1, label
-    default_at, default = defaults[0]
-    for key in OPTIONAL:
-        assert f"{key}: 'denied'" in default, label
-    assert "'granted'" not in default.replace("functionality_storage: 'granted'", "").replace(
-        "security_storage: 'granted'", ""), label
-    assert "region" not in default, label
-    assert "wait_for_update: 500" in default, label
-
-    # Ordem: default -> CMP -> GTM.
-    cmp_at = html.find('window.cmp_cdid="c809babd329db"')
+def _assert_consent_mode_basic(html, label):
+    """O default denied precede o update de quem já aceitou, e esse update precede o gtm.js."""
+    default_at = html.find("gtag('consent', 'default'")
+    denied_at = html.find("analytics_storage: 'denied'", default_at)
+    stored_grant_at = html.find("if (initial && initial.analytics)")
     gtm_at = html.find("https://www.googletagmanager.com/gtm.js?id=' + GTM_ID")
-    assert 0 <= default_at < cmp_at < gtm_at, label
-    assert "gdprAppliesGlobally=!0" in html, label
-    assert "window.cmp_langdetect = 1;" in html[:cmp_at], label
+    banner_at = html.find("function openBanner")
+    assert 0 <= default_at < denied_at < stored_grant_at < gtm_at < banner_at, label
 
-    # O aviso próprio saiu; o rodapé reabre o aviso da consentmanager.
-    assert "function openBanner" not in html, label
-    assert "aigov-consent" not in html, label
-    assert "__cmp('showScreen')" in html, label
-
+    apply_at = html.find("function apply(analytics)")
+    apply_src = html[apply_at:html.find("function closeBanner")]
+    assert "loadGtm" not in apply_src, label
+    assert "gtag('consent', 'update', { analytics_storage: 'granted' })" in apply_src, label
+    assert "gtag('consent', 'update', { analytics_storage: 'denied' })" in apply_src, label
+    assert "deleteAnalyticsCookies()" in apply_src, label
+    assert "function loadGtm" not in html, label
     assert html.count("googletagmanager.com/gtm.js") == 1, label
     assert "event: 'gtm.js'" in html, label
+    assert "'gtm.start':" in html, label
     assert "var GTM_ID = 'GTM-KHJLJQVL';" in html, label
+    assert "GTM-5DZF35QV" not in html, label
+    assert "var CONSENT_VERSION = '2026-12-09';" in html, label
+    assert "var COOKIE = 'aigov_consent';" in html, label
     assert "event: 'cta_click'" in html, label
+    # Sem <script src> estático: a injeção é a do contentor, incondicional.
     assert not re.search(r'<script[^>]+src="https://www\.googletagmanager\.com', html), label
     assert "fonts.googleapis.com/css2" not in re.sub(r"<!--.*?-->", "", html, flags=re.S), label
     assert "/static/fonts/fonts.css" in html, label
@@ -85,10 +65,10 @@ def client(monkeypatch):
 
 
 @pytest.mark.parametrize("path", PAGES)
-def test_every_page_has_regional_defaults_cmp_and_gtm(client, path):
+def test_gtm_loads_for_every_visitor_with_consent_default_denied(client, path):
     resp = client.get(path)
     assert resp.status_code == 200, path
-    _assert_consent_setup(resp.get_data(as_text=True), path)
+    _assert_consent_mode_basic(resp.get_data(as_text=True), path)
 
 
 def test_article_and_training_templates_use_the_same_snippet():
@@ -114,7 +94,7 @@ def test_article_and_training_templates_use_the_same_snippet():
             "formacao-en": site.render_template("formacao.html", course=course, lang="en"),
         }
     for label, html in pages.items():
-        _assert_consent_setup(html, label)
+        _assert_consent_mode_basic(html, label)
 
 
 def test_footer_link_language(client):
@@ -125,23 +105,15 @@ def test_footer_link_language(client):
 def test_privacy_policy_lists_cookies_and_consent_basis(client):
     pt = client.get("/politica-de-privacidade").get_data(as_text=True)
     assert 'id="cookies"' in pt
-    for name in ("__cmp", "consentmanager", "_ga", "_ga_VDX2J2SD8M", "__cf_bm", "zccpn"):
+    for name in ("aigov_consent", "_ga", "_ga_VDX2J2SD8M", "__cf_bm", "zccpn"):
         assert name in pt
-    assert "<code>aigov_consent</code>" not in pt
     assert "artigo 5.º da Lei n.º 41/2004" in pt
     assert "2023/1795" in pt
-    assert "só ficam ativos se os aceitar" in pt
-    assert "ativos por omissão" not in pt
     assert "A medição estatística assenta no interesse legítimo" not in pt
 
     en = client.get("/en/privacy-policy").get_data(as_text=True)
     assert 'id="cookies"' in en
-    for name in ("__cmp", "consentmanager", "_ga", "__cf_bm", "zccpn"):
-        assert name in en
-    assert "<code>aigov_consent</code>" not in en
     assert "Article 5 of Portuguese Law No. 41/2004" in en
-    assert "only switch on if you accept them" in en
-    assert "on by default" not in en
     assert "Statistical measurement is carried out on the legitimate-interest basis" not in en
 
 
@@ -151,3 +123,21 @@ def test_font_files_exist():
     assert files
     for name in files:
         assert os.path.exists(os.path.join(site.app.static_folder, "fonts", name)), name
+
+
+def test_banner_and_privacy_copy_stay_bilingual(client):
+    home = client.get("/").get_data(as_text=True)
+    en = client.get("/en").get_data(as_text=True)
+    assert "Preferências de cookies" in home
+    assert "Cookies de estatística" in home
+    assert "Aceitar" in home and "Recusar" in home
+    assert "Cookie preferences" in en
+    assert "Statistics cookies" in en
+    assert "Accept" in en and "Decline" in en
+
+    pt = client.get("/politica-de-privacidade").get_data(as_text=True)
+    en_privacy = client.get("/en/privacy-policy").get_data(as_text=True)
+    assert "o Google Analytics não é executado, nem define ou lê cookies, antes de clicar em «Aceitar»" in pt
+    assert "nada é enviado à Google" not in pt
+    assert "Google Analytics does not run, and sets or reads no cookies, until you click “Accept”" in en_privacy
+    assert "nothing is sent to Google" not in en_privacy
