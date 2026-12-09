@@ -308,6 +308,11 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+    .art-card-excerpt br {
+      display: block;
+      margin-top: 0.65em;
+      content: "";
+    }
     .art-card-cta {
       display: inline-flex; align-items: center; gap: 0.4rem;
       font-size: 0.75rem; font-weight: 500;
@@ -750,7 +755,7 @@
           <div class="art-card-date">{{ post.date }}</div>
           <div class="art-card-title">{{ post.title }}</div>
           {% if post.excerpt %}
-          <p class="art-card-excerpt">{{ post.excerpt }}</p>
+          <p class="art-card-excerpt">{{ post.excerpt | lead_breaks }}</p>
           {% endif %}
           <span class="art-card-cta">
             Read article

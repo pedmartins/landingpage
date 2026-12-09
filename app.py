@@ -6,6 +6,7 @@ import re
 import time
 import html as html_lib
 import requests
+from markupsafe import Markup, escape
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlencode
 from flask import Flask, render_template, request, abort, jsonify, Response, send_from_directory, redirect
@@ -17,6 +18,26 @@ mimetypes.add_type("image/svg+xml", ".svg")
 mimetypes.add_type("image/x-icon", ".ico")
 
 app = Flask(__name__)
+
+# <br>, <br/> e <br /> nos destaques: escapa o resto e só repõe a quebra.
+_BR_TAG = re.compile(r"<\s*br\s*/?\s*>", re.IGNORECASE)
+_BR_ESCAPED = re.compile(r"&lt;\s*br\s*/?\s*&gt;", re.IGNORECASE)
+
+
+@app.template_filter("lead_breaks")
+def lead_breaks(value):
+    """Escapa o excerto e volta a autorizar apenas as quebras <br>."""
+    escaped = str(escape("" if value is None else value))
+    return Markup(_BR_ESCAPED.sub("<br>", escaped))
+
+
+@app.template_filter("lead_plain")
+def lead_plain(value):
+    """Tira as quebras <br> e junta o texto com um espaço, para meta e Open Graph."""
+    text = _BR_TAG.sub(" ", "" if value is None else str(value))
+    return re.sub(r"\s+", " ", text).strip()
+
+
 # gunicorn não está em debug; sem isto o resumo dos webhooks (INFO) não aparece.
 app.logger.setLevel(logging.INFO)
 # Callback da Meta. Sem sessão nem CSRF: a Meta autentica-se com o token

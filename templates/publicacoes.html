@@ -188,6 +188,11 @@
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
+    .card-excerpt br {
+      display: block;
+      margin-top: 0.65em;
+      content: "";
+    }
     .card-link {
       display: inline-flex; align-items: center; gap: 0.45rem;
       font-size: 0.78rem; font-weight: 500;
@@ -329,7 +334,7 @@
           <div class="card-date">{{ post.date }}</div>
           <h2 class="card-title"><a href="{{ post.link }}">{{ post.title }}</a></h2>
           {% if post.excerpt %}
-          <p class="card-excerpt">{{ post.excerpt }}</p>
+          <p class="card-excerpt">{{ post.excerpt | lead_breaks }}</p>
           {% endif %}
           <span class="card-link">
             Ler artigo
