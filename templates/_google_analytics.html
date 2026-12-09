@@ -1,6 +1,9 @@
 {# Consentimento de cookies — Lei n.º 41/2004, art. 5.º, e RGPD, art. 7.º.
-   Google Consent Mode v2 em modo básico: o GTM (e, com ele, o Google Analytics)
-   só é carregado depois de o visitante aceitar. Antes disso não é enviado nada à Google.
+   Google Consent Mode v2 em modo básico: o contentor GTM carrega em todas as
+   visitas, para o Tag Assistant conseguir ligar sem aceitar o aviso. As
+   etiquetas GA4 ficam bloqueadas no GTM até analytics_storage ser granted
+   ("Require additional consent"). O estado por omissão é denied; quem já
+   aceitou recebe o update antes do pedido a gtm.js.
    A escolha fica no cookie técnico "aigov_consent" (cerca de 6 meses).
    Para voltar a pedir consentimento a todos (por exemplo, se mudarem as finalidades),
    altere CONSENT_VERSION. #}
@@ -15,7 +18,6 @@
     functionality_storage: 'granted',
     security_storage: 'granted'
   });
-  gtag('js', new Date());
 </script>
 <script>
 (function () {
@@ -23,6 +25,36 @@
   var GTM_ID = 'GTM-KHJLJQVL';
   var COOKIE = 'aigov_consent';
   var CONSENT_VERSION = '2026-12';
+
+  function readChoice() {
+    var m = document.cookie.match(new RegExp('(?:^|; )' + COOKIE + '=([^;]*)'));
+    if (!m) return null;
+    var v = {};
+    decodeURIComponent(m[1]).split('&').forEach(function (kv) {
+      var p = kv.split('='); v[p[0]] = p[1];
+    });
+    if (v.v !== CONSENT_VERSION) return null;
+    return { analytics: v.a === '1', at: v.t };
+  }
+
+  // Quem já aceitou: granted imediatamente a seguir ao default, antes do gtm.js.
+  var initial = readChoice();
+  if (initial && initial.analytics) {
+    gtag('consent', 'update', { analytics_storage: 'granted' });
+  }
+  gtag('js', new Date());
+
+  // O contentor carrega sempre, uma vez, antes do aviso. O GA4 não dispara
+  // enquanto analytics_storage estiver denied (consentimento adicional no GTM).
+  if (!window.__aiGovGtmLoaded) {
+    window.__aiGovGtmLoaded = true;
+    window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+    var gtmScript = document.createElement('script');
+    gtmScript.async = true;
+    gtmScript.src = 'https://www.googletagmanager.com/gtm.js?id=' + GTM_ID;
+    document.head.appendChild(gtmScript);
+  }
+
   var MAX_AGE = 60 * 60 * 24 * 182;
   var host = location.hostname;
   var siteDomain = /(^|\.)ai-gov\.network$/.test(host) ? '.ai-gov.network' : '';
@@ -40,17 +72,6 @@
     accept: 'Aceitar', decline: 'Recusar',
     current: 'Escolha atual: ', yes: 'aceite', no: 'recusado', label: 'Consentimento de cookies'
   };
-
-  function readChoice() {
-    var m = document.cookie.match(new RegExp('(?:^|; )' + COOKIE + '=([^;]*)'));
-    if (!m) return null;
-    var v = {};
-    decodeURIComponent(m[1]).split('&').forEach(function (kv) {
-      var p = kv.split('='); v[p[0]] = p[1];
-    });
-    if (v.v !== CONSENT_VERSION) return null;
-    return { analytics: v.a === '1', at: v.t };
-  }
 
   function writeChoice(analytics) {
     var value = encodeURIComponent('v=' + CONSENT_VERSION + '&a=' + (analytics ? '1' : '0') +
@@ -72,21 +93,9 @@
     });
   }
 
-  var gtmLoaded = false;
-  function loadGtm() {
-    if (gtmLoaded) return;
-    gtmLoaded = true;
-    window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
-    var s = document.createElement('script');
-    s.async = true;
-    s.src = 'https://www.googletagmanager.com/gtm.js?id=' + GTM_ID;
-    document.head.appendChild(s);
-  }
-
   function apply(analytics) {
     if (analytics) {
       gtag('consent', 'update', { analytics_storage: 'granted' });
-      loadGtm();
     } else {
       gtag('consent', 'update', { analytics_storage: 'denied' });
       deleteAnalyticsCookies();
@@ -143,9 +152,6 @@
     open: function () { openBanner(true); },
     get: readChoice
   };
-
-  var initial = readChoice();
-  if (initial && initial.analytics) apply(true);
 
   function onReady() {
     document.addEventListener('click', function (e) {

@@ -1,4 +1,4 @@
-"""Consentimento de cookies: nada da Google carrega antes de o visitante aceitar."""
+"""Consent Mode básico: o contentor GTM carrega sempre; o GA4 espera por analytics_storage."""
 import os
 import re
 import sys
@@ -15,6 +15,48 @@ PAGES = [
     "/lab", "/politica-de-privacidade", "/en/privacy-policy", "/termos", "/en/terms",
 ]
 
+ARTICLE = {
+    "slug": "demo",
+    "title": "Demo",
+    "date": "2026-01-01",
+    "excerpt": "",
+    "content": "",
+    "tags": [],
+    "image_url": "",
+    "author": {},
+}
+
+
+def _assert_consent_mode_basic(html, label):
+    """O default denied precede o update de quem já aceitou, e esse update precede o gtm.js."""
+    default_at = html.find("gtag('consent', 'default'")
+    denied_at = html.find("analytics_storage: 'denied'", default_at)
+    stored_grant_at = html.find("if (initial && initial.analytics)")
+    gtm_at = html.find("https://www.googletagmanager.com/gtm.js?id=' + GTM_ID")
+    banner_at = html.find("function openBanner")
+    assert 0 <= default_at < denied_at < stored_grant_at < gtm_at < banner_at, label
+
+    apply_at = html.find("function apply(analytics)")
+    apply_src = html[apply_at:html.find("function closeBanner")]
+    assert "loadGtm" not in apply_src, label
+    assert "gtag('consent', 'update', { analytics_storage: 'granted' })" in apply_src, label
+    assert "gtag('consent', 'update', { analytics_storage: 'denied' })" in apply_src, label
+    assert "deleteAnalyticsCookies()" in apply_src, label
+    assert "function loadGtm" not in html, label
+    assert html.count("googletagmanager.com/gtm.js") == 1, label
+    assert "event: 'gtm.js'" in html, label
+    assert "'gtm.start':" in html, label
+    assert "var GTM_ID = 'GTM-KHJLJQVL';" in html, label
+    assert "GTM-5DZF35QV" not in html, label
+    assert "var CONSENT_VERSION = '2026-12';" in html, label
+    assert "var COOKIE = 'aigov_consent';" in html, label
+    assert "event: 'cta_click'" in html, label
+    # Sem <script src> estático: a injeção é a do contentor, incondicional.
+    assert not re.search(r'<script[^>]+src="https://www\.googletagmanager\.com', html), label
+    assert "fonts.googleapis.com/css2" not in re.sub(r"<!--.*?-->", "", html, flags=re.S), label
+    assert "/static/fonts/fonts.css" in html, label
+    assert "data-cookie-preferences" in html, label
+
 
 @pytest.fixture
 def client(monkeypatch):
@@ -23,19 +65,36 @@ def client(monkeypatch):
 
 
 @pytest.mark.parametrize("path", PAGES)
-def test_no_google_request_before_consent(client, path):
+def test_gtm_loads_for_every_visitor_with_consent_default_denied(client, path):
     resp = client.get(path)
     assert resp.status_code == 200, path
-    html = resp.get_data(as_text=True)
-    # O GTM só é injetado por JavaScript depois de "Aceitar": não pode haver <script src> direto.
-    assert not re.search(r'<script[^>]+src="https://www\.googletagmanager\.com', html), path
-    assert "gtag('consent', 'default'" in html, path
-    assert "analytics_storage: 'denied'" in html, path
-    # Tipos de letra alojados no próprio sítio, sem Google Fonts.
-    assert "fonts.googleapis.com/css2" not in re.sub(r"<!--.*?-->", "", html, flags=re.S), path
-    assert '/static/fonts/fonts.css' in html, path
-    # Ligação para retirar o consentimento no rodapé.
-    assert "data-cookie-preferences" in html, path
+    _assert_consent_mode_basic(resp.get_data(as_text=True), path)
+
+
+def test_article_and_training_templates_use_the_same_snippet():
+    course = {
+        "slug": "iso-42001",
+        "name": "ISO 42001",
+        "short_description": "",
+        "description": "",
+        "image": None,
+        "category": "",
+        "standard": "",
+        "level": "",
+        "duration": "",
+        "languages": [],
+        "sessions": [],
+        "enquiry_url": "",
+    }
+    with site.app.app_context():
+        pages = {
+            "article-pt": site.render_template("article.html", article=ARTICLE, lang="pt"),
+            "article-en": site.render_template("article.html", article=ARTICLE, lang="en"),
+            "formacao-pt": site.render_template("formacao.html", course=course, lang="pt"),
+            "formacao-en": site.render_template("formacao.html", course=course, lang="en"),
+        }
+    for label, html in pages.items():
+        _assert_consent_mode_basic(html, label)
 
 
 def test_footer_link_language(client):
@@ -66,7 +125,17 @@ def test_font_files_exist():
         assert os.path.exists(os.path.join(site.app.static_folder, "fonts", name)), name
 
 
-def test_uses_the_ai_gov_gtm_container(client):
-    html = client.get("/").get_data(as_text=True)
-    assert "var GTM_ID = 'GTM-KHJLJQVL';" in html
-    assert "GTM-5DZF35QV" not in html
+def test_banner_and_privacy_copy_stay_bilingual(client):
+    home = client.get("/").get_data(as_text=True)
+    en = client.get("/en").get_data(as_text=True)
+    assert "Preferências de cookies" in home
+    assert "Cookies de estatística" in home
+    assert "Aceitar" in home and "Recusar" in home
+    assert "Cookie preferences" in en
+    assert "Statistics cookies" in en
+    assert "Accept" in en and "Decline" in en
+
+    pt = client.get("/politica-de-privacidade").get_data(as_text=True)
+    en_privacy = client.get("/en/privacy-policy").get_data(as_text=True)
+    assert "nenhum destes serviços é carregado, e nada é enviado à Google, antes de clicar em «Aceitar»" in pt
+    assert "neither service is loaded, and nothing is sent to Google, until you click “Accept”" in en_privacy
