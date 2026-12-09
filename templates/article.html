@@ -6,7 +6,7 @@
   {% include '_favicon.html' %}
   {% include '_google_analytics.html' %}
   <title>{{ article.title }} — AI Governance Network</title>
-  <meta name="description" content="{{ article.excerpt }}">
+  <meta name="description" content="{{ article.excerpt | lead_plain }}">
   <!-- SEO-META -->
   {% set _canon = 'https://www.ai-gov.network' ~ ('/en' if lang == 'en' else '') ~ '/article/' ~ article.slug %}
   <link rel="canonical" href="{{ _canon }}">
@@ -17,14 +17,14 @@
   <meta property="og:site_name" content="AI Governance Network">
   <meta property="og:locale" content="{{ 'en_GB' if lang == 'en' else 'pt_PT' }}">
   <meta property="og:title" content="{{ article.title }}">
-  <meta property="og:description" content="{{ article.excerpt }}">
+  <meta property="og:description" content="{{ article.excerpt | lead_plain }}">
   <meta property="og:url" content="{{ _canon }}">
   {% set _og_img = article.card_img or article.image_url %}
   {% if _og_img %}<meta property="og:image" content="{{ _og_img }}">
   <meta name="twitter:image" content="{{ _og_img }}">{% endif %}
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ article.title }}">
-  <meta name="twitter:description" content="{{ article.excerpt }}">
+  <meta name="twitter:description" content="{{ article.excerpt | lead_plain }}">
   <link rel="stylesheet" href="/static/fonts/fonts.css">
   <style>
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
@@ -180,6 +180,11 @@
       border-left: 3px solid var(--teal);
       padding-left: 1.25rem;
       margin-bottom: 3rem;
+    }
+    .article-excerpt br {
+      display: block;
+      margin-top: 0.85em;
+      content: "";
     }
 
     /* Divider */
@@ -398,7 +403,7 @@
     <h1 class="article-title">{{ article.title }}</h1>
 
     {% if article.excerpt %}
-    <p class="article-excerpt">{{ article.excerpt }}</p>
+    <p class="article-excerpt">{{ article.excerpt | lead_breaks }}</p>
     {% endif %}
 
     <hr class="article-divider">
