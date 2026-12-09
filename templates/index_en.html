@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>
+  (function () {
+    var allowed = { nis2: 1, observatorio: 1, aiact: 1, policy: 1 };
+    var id = (location.hash || '').replace(/^#/, '');
+    if (!allowed[id]) {
+      try { id = sessionStorage.getItem('fw-slide') || ''; } catch (e) { id = ''; }
+    }
+    if (allowed[id]) document.documentElement.setAttribute('data-fw', id);
+  })();
+  </script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   {% include '_favicon.html' %}
@@ -493,6 +503,9 @@
     .fw-carousel{ position:relative; width:100%; }
     .fw-viewport{ overflow:hidden; }
     .fw-track{ display:flex; transition:transform .55s cubic-bezier(.4,0,.2,1); will-change:transform; }
+    html[data-fw="observatorio"] .fw-track{ transform:translateX(-100%); }
+    html[data-fw="aiact"] .fw-track{ transform:translateX(-200%); }
+    html[data-fw="policy"] .fw-track{ transform:translateX(-300%); }
     .fw-slide{ flex:0 0 100%; display:flex; justify-content:center; padding:0.5rem 0; }
     .fw-frame{ position:relative; width:calc(1080px * var(--s,0.5)); height:calc(1200px * var(--s,0.5)); }
     .fw-card{ position:absolute; top:0; left:0; width:1080px; height:auto; transform:scale(var(--s,0.45)); transform-origin:top left; background:var(--cream); border:1px solid var(--line); box-shadow:0 24px 70px rgba(26,45,61,0.16); color:var(--navy); overflow:hidden; display:flex; flex-direction:column; }
@@ -635,7 +648,7 @@
       <li><a href="/en/observatory">Observatory</a></li>
       <li><a href="/en/publicacoes/ai-gov">Publications</a></li>
       <li><a href="mailto:info@ai-gov.network">Contact</a></li>
-      <li><a href="/">PT</a></li>
+      <li><a href="/" data-lang-switch="/">PT</a></li>
     </ul>
   </nav>
 
@@ -678,10 +691,10 @@
         <div class="fw-viewport">
           <div class="fw-track" id="fwTrack">
 
-            {% include 'carrousel/slide_00_observatorio_en.html' %}
-            {% include 'carrousel/slide_01_leaving_policy_layer_en.html' %}
             {% include 'carrousel/slide_nis2_en.html' %}
+            {% include 'carrousel/slide_00_observatorio_en.html' %}
             {% include 'carrousel/slide_aiact_en.html' %}
+            {% include 'carrousel/slide_01_leaving_policy_layer_en.html' %}
 
           </div>
         </div>
@@ -835,11 +848,33 @@
       document.documentElement.style.setProperty('--s', s.toFixed(4));
     }
 
+    function slideIndex(id){
+      for (var n = 0; n < slides.length; n++) {
+        if (slides[n].getAttribute('data-slide') === id) return n;
+      }
+      return 0;
+    }
+    function remember(index){
+      var id = slides[index] && slides[index].getAttribute('data-slide');
+      if (!id) return;
+      try { sessionStorage.setItem('fw-slide', id); } catch (e) {}
+      document.querySelectorAll('[data-lang-switch]').forEach(function(link){
+        link.hash = id;
+      });
+    }
+    function initialIndex(){
+      var fromHash = (location.hash || '').replace(/^#/, '');
+      var stored = '';
+      try { stored = sessionStorage.getItem('fw-slide') || ''; } catch (e) {}
+      if (slideIndex(fromHash) > 0 || fromHash === (slides[0] && slides[0].getAttribute('data-slide'))) return slideIndex(fromHash);
+      return slideIndex(stored);
+    }
     function go(n){
       i = (n + slides.length) % slides.length;
       track.style.transform = 'translateX(' + (-i * 100) + '%)';
       dots.forEach(function(d, k){ d.classList.toggle('active', k === i); });
       if (counter) counter.textContent = (i + 1) + ' / ' + slides.length;
+      remember(i);
     }
 
     prev.addEventListener('click', function(){ go(i - 1); });
@@ -863,7 +898,7 @@
     });
 
     rescale();
-    go(0);
+    go(initialIndex());
     window.addEventListener('load', rescale);
     if (document.fonts && document.fonts.ready) { document.fonts.ready.then(rescale); }
   })();
