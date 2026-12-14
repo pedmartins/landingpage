@@ -1,0 +1,75 @@
+{% set lang = 'pt' %}
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {% include '_favicon.html' %}
+  {% include '_google_analytics.html' %}
+  {% set page_title = adviser.title %}
+  {% set page_description = adviser.description %}
+  {% set canon = adviser.profile_url %}
+  {% set href_pt = 'https://www.ai-gov.network/consultores/' ~ adviser.slug %}
+  {% set href_en = 'https://www.ai-gov.network/en/advisers/' ~ adviser.slug %}
+  {% set og_photo = adviser.photo_full %}
+  {% set jsonld = adviser.jsonld %}
+  {% include '_adviser_seo.html' %}
+  <link rel="stylesheet" href="/static/fonts/fonts.css?v={{ asset_version('fonts/fonts.css') }}">
+  {% include '_adviser_nav_css.html' %}
+</head>
+<body>
+  <nav>
+    <div class="nav-brand">
+      {% include '_adviser_nav.html' %}
+      {% include '_header_cta.html' %}
+    </div>
+    {% include '_nav_toggle.html' %}
+    <ul class="nav-links" id="site-nav-links">
+      <li><a href="/framework">Framework</a></li>
+      <li><a href="/observatorio">Observatório</a></li>
+      <li><a href="/consultores" class="active" aria-current="page">Consultores</a></li>
+      <li><a href="/book">Agendar</a></li>
+      <li><a href="{{ adviser.other_path }}">EN</a></li>
+    </ul>
+  </nav>
+  {% include '_mission_strip.html' %}
+  <main class="adviser-page">
+    <span class="eyebrow">Senior Adviser</span>
+    <div class="adviser-hero">
+      {% if adviser.photo %}
+      <img class="adviser-portrait" src="{{ adviser.photo }}" alt="">
+      {% else %}
+      <span class="adviser-portrait-initials" aria-hidden="true">{{ adviser.initials }}</span>
+      {% endif %}
+      <div>
+        <h1>{{ adviser.name }}</h1>
+        {% if adviser.headline %}<p class="adviser-headline">{{ adviser.headline }}</p>{% endif %}
+        <div class="adviser-actions">
+          {% if adviser.linkedin %}
+          <a class="adviser-text-link" href="{{ adviser.linkedin }}" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+          {% endif %}
+          <a class="adviser-book" href="{{ adviser.book_path }}">Agendar sessão</a>
+        </div>
+      </div>
+    </div>
+    {% for paragraph in adviser.bio_paragraphs %}
+    <p class="adviser-bio">{{ paragraph }}</p>
+    {% endfor %}
+    <p><a class="adviser-text-link" href="{{ adviser.index_path }}">Ver todos os consultores</a></p>
+    <section class="adviser-qr" aria-labelledby="adviser-qr-title">
+      <h2 id="adviser-qr-title">Cartão digital</h2>
+      <img src="{{ adviser.qr_png }}" width="168" height="168" alt="Código QR do perfil de {{ adviser.name }}">
+      <div class="adviser-qr-actions">
+        <a href="{{ adviser.qr_png }}" download>Descarregar QR (PNG)</a>
+        <a href="{{ adviser.qr_svg }}" download>Descarregar QR (SVG)</a>
+      </div>
+      <div class="adviser-share">
+        <label for="adviser-share-url">Ligação do perfil</label>
+        <input id="adviser-share-url" readonly value="{{ adviser.share_url }}">
+        <button type="button" data-copy="{{ adviser.share_url }}" data-copied="Copiado">Copiar</button>
+      </div>
+    </section>
+  </main>
+  {% include '_legal_footer.html' %}
+</body>
+</html>

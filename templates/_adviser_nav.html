@@ -1,0 +1,37 @@
+{# Logótipo com o cartão do senior adviser em destaque.
+   Idioma: nav_lang='en', ou lang / pt já presentes no template. #}
+{% set _adv_en = (nav_lang == 'en') if nav_lang is defined else ((lang == 'en') if lang is defined else ((not pt) if pt is defined else false)) %}
+{% set _adv = featured_adviser %}
+{% set _adv_profile = ('/en/advisers/' if _adv_en else '/consultores/') ~ _adv.slug %}
+{% set _adv_book = ('/en/book?consultor=' if _adv_en else '/book?consultor=') ~ _adv.slug %}
+{% set _adv_all = '/en/advisers' if _adv_en else '/consultores' %}
+{% set _adv_headline = _adv.headline_en if _adv_en else _adv.headline_pt %}
+{% set _adv_bio = _adv.bio_short_en if _adv_en else _adv.bio_short_pt %}
+<link rel="stylesheet" href="/static/adviser-card.css?v={{ asset_version('adviser-card.css') }}">
+<div class="nav-adviser">
+  <a href="{{ _adv_profile }}" class="nav-logo" aria-expanded="false" aria-controls="nav-adviser-card" aria-haspopup="true">
+    {% include '_nav_mark.html' %}{{ _adv.name }}
+  </a>
+  <div id="nav-adviser-card" class="adviser-card" hidden role="region" aria-label="{{ 'Adviser' if _adv_en else 'Consultor' }}">
+    <div class="adviser-card-id">
+      {% if _adv.photo_medium or _adv.photo_full %}
+      <img class="adviser-card-photo" src="{{ _adv.photo_medium or _adv.photo_full }}" alt="">
+      {% else %}
+      <span class="adviser-card-initials" aria-hidden="true">{{ _adv.initials }}</span>
+      {% endif %}
+      <div>
+        <strong class="adviser-card-name">{{ _adv.name }}</strong>
+        {% if _adv_headline %}<span class="adviser-card-headline">{{ _adv_headline }}</span>{% endif %}
+      </div>
+    </div>
+    {% if _adv_bio %}<p class="adviser-card-bio">{{ _adv_bio }}</p>{% endif %}
+    <div class="adviser-card-actions">
+      {% if _adv.linkedin %}
+      <a class="adviser-card-link" href="{{ _adv.linkedin }}" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+      {% endif %}
+      <a class="adviser-card-book" href="{{ _adv_book }}">{{ 'Book a session' if _adv_en else 'Agendar sessão' }}</a>
+      <a class="adviser-card-all" href="{{ _adv_all }}">{{ 'All advisers' if _adv_en else 'Ver todos os consultores' }}</a>
+    </div>
+  </div>
+</div>
+<script src="/static/adviser-card.js?v={{ asset_version('adviser-card.js') }}" defer></script>

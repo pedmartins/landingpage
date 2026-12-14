@@ -1,0 +1,57 @@
+{% set lang = 'en' %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {% include '_favicon.html' %}
+  {% include '_google_analytics.html' %}
+  {% set page_title = 'Advisers — AI Governance Network' %}
+  {% set page_description = 'Advisers at the AI Governance Network, working on AI governance and strategy.' %}
+  {% set canon = 'https://www.ai-gov.network/en/advisers' %}
+  {% set href_pt = 'https://www.ai-gov.network/consultores' %}
+  {% set href_en = canon %}
+  {% include '_adviser_seo.html' %}
+  <link rel="stylesheet" href="/static/fonts/fonts.css?v={{ asset_version('fonts/fonts.css') }}">
+  {% include '_adviser_nav_css.html' %}
+</head>
+<body>
+  <nav>
+    <div class="nav-brand">
+      {% with nav_lang='en' %}{% include '_adviser_nav.html' %}{% endwith %}
+      {% with nav_lang='en' %}{% include '_header_cta.html' %}{% endwith %}
+    </div>
+    {% with nav_lang='en' %}{% include '_nav_toggle.html' %}{% endwith %}
+    <ul class="nav-links" id="site-nav-links">
+      <li><a href="/en/framework">Framework</a></li>
+      <li><a href="/en/advisers" class="active" aria-current="page">Advisers</a></li>
+      <li><a href="/en/book">Book</a></li>
+      <li><a href="/consultores">PT</a></li>
+    </ul>
+  </nav>
+  {% with nav_lang='en' %}{% include '_mission_strip.html' %}{% endwith %}
+  <main class="adviser-page index">
+    <span class="eyebrow">Senior Advisers</span>
+    <h1>Advisers</h1>
+    <p class="adviser-lead">{{ page_description }}</p>
+    <ul class="adviser-index">
+      {% for item in advisers %}
+      <li>
+        <a href="{{ item.profile_path }}">
+          {% if item.photo %}
+          <img src="{{ item.photo }}" alt="">
+          {% else %}
+          <span class="adviser-card-initials" aria-hidden="true">{{ item.initials }}</span>
+          {% endif %}
+          <span class="adviser-index-copy">
+            <strong>{{ item.name }}</strong>
+            <span class="adviser-role">{{ item.headline }}</span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </main>
+  {% with footer_lang='en' %}{% include '_legal_footer.html' %}{% endwith %}
+</body>
+</html>
