@@ -3,7 +3,7 @@
 <head>
   <script>
   (function () {
-    var allowed = { agentes: 1, nis2: 1, observatorio: 1, aiact: 1, policy: 1 };
+    var allowed = { observatorio: 1, nis2: 1, aiact: 1, policy: 1, agentes: 1 };
     var id = (location.hash || '').replace(/^#/, '');
     if (!allowed[id]) {
       try { id = sessionStorage.getItem('fw-slide') || ''; } catch (e) { id = ''; }
@@ -506,9 +506,9 @@
     .fw-viewport{ overflow:hidden; }
     .fw-track{ display:flex; transition:transform 1.25s cubic-bezier(.22,1,.36,1); will-change:transform; }
     html[data-fw="nis2"] .fw-track{ transform:translateX(-100%); }
-    html[data-fw="observatorio"] .fw-track{ transform:translateX(-200%); }
-    html[data-fw="aiact"] .fw-track{ transform:translateX(-300%); }
-    html[data-fw="policy"] .fw-track{ transform:translateX(-400%); }
+    html[data-fw="aiact"] .fw-track{ transform:translateX(-200%); }
+    html[data-fw="policy"] .fw-track{ transform:translateX(-300%); }
+    html[data-fw="agentes"] .fw-track{ transform:translateX(-400%); }
     .fw-slide{ flex:0 0 100%; display:flex; justify-content:center; padding:0.5rem 0; }
     .fw-frame{ position:relative; width:calc(1080px * var(--s,0.5)); height:calc(1200px * var(--s,0.5)); }
     .fw-card{ position:absolute; top:0; left:0; width:1080px; height:auto; transform:scale(var(--s,0.45)); transform-origin:top left; background:var(--cream); border:1px solid var(--line); box-shadow:0 24px 70px rgba(26,45,61,0.16); color:var(--navy); overflow:hidden; display:flex; flex-direction:column; }
@@ -699,11 +699,11 @@
         <div class="fw-viewport">
           <div class="fw-track" id="fwTrack">
 
-            {% include 'carrousel/slide_agentes_en.html' %}
-            {% include 'carrousel/slide_nis2_en.html' %}
             {% include 'carrousel/slide_00_observatorio_en.html' %}
+            {% include 'carrousel/slide_nis2_en.html' %}
             {% include 'carrousel/slide_aiact_en.html' %}
             {% include 'carrousel/slide_01_leaving_policy_layer_en.html' %}
+            {% include 'carrousel/slide_agentes_en.html' %}
 
           </div>
         </div>
