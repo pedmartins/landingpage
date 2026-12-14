@@ -12,14 +12,33 @@ from markupsafe import Markup, escape
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlencode
 from flask import Flask, render_template, request, abort, jsonify, Response, send_from_directory, redirect
+from flask_compress import Compress
+from werkzeug.security import safe_join
 from wc_catalog import get_catalog as get_training_catalog, is_configured as training_catalog_configured
 from wc_catalog import get_course as get_training_course
 from meta_webhooks import meta_webhooks_bp
+from http_cache import cached_get
 
 mimetypes.add_type("image/svg+xml", ".svg")
 mimetypes.add_type("image/x-icon", ".ico")
 
 app = Flask(__name__)
+# Brotli quando o cliente o aceita; gzip em seguida. O Cloudflare já comprime
+# na borda, e isto reduz o corpo que sai do gunicorn.
+app.config["COMPRESS_ALGORITHM"] = ["br", "gzip"]
+app.config["COMPRESS_MIN_SIZE"] = 500
+Compress(app)
+
+_STATIC_LONG_EXTS = {
+    ".css", ".js", ".mjs",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".avif",
+    ".woff", ".woff2", ".ttf", ".otf",
+}
+# Páginas cujo HTML é um formulário (marcação Zoho, laboratório) ou um
+# webhook. O aviso de cookies é igual para toda a gente: a escolha fica no
+# browser e o HTML não depende dela, por isso as outras páginas podem ir
+# com cache pública curta.
+_NO_PUBLIC_CACHE = {"/book", "/en/book", "/lab"}
 
 # <br>, <br/> e <br /> nos destaques: escapa o resto e só repõe a quebra.
 _BR_TAG = re.compile(r"<\s*br\s*/?\s*>", re.IGNORECASE)
@@ -433,7 +452,7 @@ def resolve_card_thumbnail(p, fallback):
         url = val
     elif isinstance(val, int) and val > 0:
         try:
-            m = requests.get(f"{WP_API_URL}/wp-json/wp/v2/media/{val}", timeout=4)
+            m = cached_get(f"{WP_API_URL}/wp-json/wp/v2/media/{val}", timeout=4)
             if m.status_code == 200:
                 url = m.json().get("source_url")
         except Exception:
@@ -450,7 +469,7 @@ def get_taxonomy_id(endpoint, slug):
     if not WP_API_URL:
         return None
     try:
-        r = requests.get(
+        r = cached_get(
             f"{WP_API_URL}/wp-json/wp/v2/{endpoint}",
             params={"slug": slug, "per_page": 1},
             timeout=4,
@@ -518,16 +537,23 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
             "_embed": "wp:featuredmedia",
             "acf_format": "standard",
         }
-        if category_slug:
-            cat_id = get_category_id(category_slug)
-            if cat_id:
-                params["categories"] = cat_id
-        if tag_slug:
-            tag_id = get_tag_id(tag_slug)
-            if tag_id:
-                params["tags"] = tag_id
+        # Categoria e etiqueta são independentes: em paralelo, um cache miss
+        # espera o mais lento dos dois em vez da soma.
+        if category_slug and tag_slug:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                cat_future = pool.submit(get_category_id, category_slug)
+                tag_future = pool.submit(get_tag_id, tag_slug)
+                cat_id = cat_future.result()
+                tag_id = tag_future.result()
+        else:
+            cat_id = get_category_id(category_slug) if category_slug else None
+            tag_id = get_tag_id(tag_slug) if tag_slug else None
+        if cat_id:
+            params["categories"] = cat_id
+        if tag_id:
+            params["tags"] = tag_id
 
-        resp = requests.get(
+        resp = cached_get(
             f"{WP_API_URL}/wp-json/wp/v2/posts",
             params=params,
             timeout=6,
@@ -549,7 +575,7 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
             # Fallback: se _embed não devolveu nada, consulta o media endpoint
             if not featured_img and p.get("featured_media"):
                 try:
-                    m = requests.get(
+                    m = cached_get(
                         f"{WP_API_URL}/wp-json/wp/v2/media/{p['featured_media']}",
                         timeout=4,
                     )
@@ -583,6 +609,11 @@ def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
                 "featured_img": featured_img,
                 "slug":         post_slug,
             })
+        for item in result:
+            if item.get("featured_img"):
+                _OG_CACHE["url"] = item["featured_img"]
+                _OG_CACHE["ts"] = time.time()
+                break
         return result
     except Exception:
         return []
@@ -668,7 +699,7 @@ def get_wp_post_by_slug(wp_slug):
     if not WP_API_URL:
         return None
     try:
-        resp = requests.get(
+        resp = cached_get(
             f"{WP_API_URL}/wp-json/wp/v2/posts",
             params={"slug": wp_slug, "status": "publish", "_embed": "wp:featuredmedia,wp:term,author", "acf_format": "standard"},
             timeout=6,
@@ -971,29 +1002,76 @@ def _redirect_exempt(path):
     }
 
 
+def _trailing_slash_is_served(path):
+    """True quando o caminho com barra já responde (rota ou ficheiro estático).
+
+    O Werkzeug recente só acrescenta a barra em falta; uma barra a mais numa
+    folha como /en dá 404. /pt aceita a barra (strict_slashes=False) e um
+    ficheiro em /static/nome.ext/ também é servido, porque o safe_join tira
+    a barra. Esses ficam como estão.
+    """
+    try:
+        endpoint, values = app.url_map.bind("localhost").match(path, method="GET")
+    except Exception:
+        return False
+    if endpoint != "static":
+        return True
+    filename = str(values.get("filename") or "").rstrip("/")
+    if not filename:
+        return False
+    full = safe_join(app.static_folder, filename)
+    return bool(full and os.path.isfile(full))
+
+
+def _cache_control_value(path, mimetype, status, method, sets_cookie):
+    """Cabeçalho Cache-Control, ou None para deixar o que a resposta já traz."""
+    if method not in ("GET", "HEAD") or status != 200 or sets_cookie:
+        return None
+    if path in _NO_PUBLIC_CACHE or path.startswith("/lab/") or path.startswith("/webhooks/"):
+        return "private, no-store"
+    ext = os.path.splitext(path)[1].lower()
+    if path == "/favicon.ico" or (path.startswith("/static/") and ext in _STATIC_LONG_EXTS):
+        if request.args.get("v"):
+            return "public, max-age=31536000, immutable"
+        return "public, max-age=2592000"
+    if mimetype == "text/html":
+        return "public, max-age=300"
+    return None
+
+
 @app.before_request
 def redirect_to_canonical_url():
-    """301 para https://www.ai-gov.network e para o caminho sem ?lang.
+    """301 para https://www.ai-gov.network, para o caminho sem ?lang e sem barra final supérflua.
 
     O healthcheck do Railway fala com o contentor por HTTP num host interno,
     por isso o redirect só olha para os hosts públicos. Os ficheiros de
-    verificação ficam de fora: são pedidos no apex e em www.
+    verificação ficam de fora: são pedidos no apex e em www. A barra final,
+    o www e o ?lang saem num único 301, para o destino que já responde.
     """
     if request.method not in ("GET", "HEAD"):
         return None
-    if _redirect_exempt(request.path):
-        return None
+
+    raw = request.path or "/"
+    drop_slash = raw != "/" and raw.endswith("/") and not _trailing_slash_is_served(raw)
+    if _redirect_exempt(raw):
+        if not drop_slash:
+            return None
+        location = _bare_path(raw)
+        query = request.query_string.decode()
+        if query:
+            location += "?" + query
+        return redirect(location, code=301)
 
     lang = request.args.get("lang")
     if lang not in ("en", "pt"):
         lang = None
-    target = preferred_path(request.path, lang)
+    target = preferred_path(raw, lang)
     host = (request.host or "").split(":")[0].lower()
     public = host in _PUBLIC_HOSTS
     proto = (request.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
     need_www = host == "ai-gov.network"
     need_https = public and proto == "http"
-    path_changed = _bare_path(request.path) != target
+    path_changed = _bare_path(raw) != target or drop_slash
     if not (need_www or need_https or path_changed or lang):
         return None
 
@@ -1006,6 +1084,34 @@ def redirect_to_canonical_url():
     if query:
         location += "?" + urlencode(query)
     return redirect(location, code=301)
+
+
+@app.after_request
+def set_cache_headers(response):
+    value = _cache_control_value(
+        request.path or "/",
+        response.mimetype,
+        response.status_code,
+        request.method,
+        "Set-Cookie" in response.headers,
+    )
+    if value:
+        response.headers["Cache-Control"] = value
+    return response
+
+
+@app.context_processor
+def inject_asset_version():
+    def asset_version(filename):
+        full = os.path.join(app.static_folder, filename)
+        try:
+            stamp = int(os.stat(full).st_mtime)
+        except OSError:
+            return "0"
+        return format(stamp, "x")
+
+    return {"asset_version": asset_version}
+
 
 # Imagem social por omissão (Open Graph) — usa a imagem em destaque do
 # artigo mais recente. Cacheada em processo para evitar chamadas ao WP a
