@@ -1,4 +1,6 @@
 # app.py
+import io
+import json
 import logging
 import mimetypes
 import os
@@ -116,6 +118,23 @@ WP_API_URL = os.environ.get("WP_API_URL", "").rstrip("/")
 # Zoho Bookings — URL do iframe da Booking Page (Embed/Share)
 # Exemplo: https://NOME.zohobookings.eu/portal-embed#/SERVICO
 ZOHO_BOOKINGS_URL = os.environ.get("ZOHO_BOOKINGS_URL", "")
+# Página live do Zoho quando a variável de ambiente ainda não está definida.
+DEFAULT_ZOHO_BOOKINGS_URL = (
+    "https://pedromartins.zohobookings.eu/portal-embed#/263840000000038045"
+)
+PEDRO_LINKEDIN = "https://www.linkedin.com/in/pedro-alves-martins-431336"
+PEDRO_HEADLINE = "Senior Adviser, AI Governance & Strategy"
+PEDRO_BIO_PT = (
+    "Acompanha organizações na governação e na estratégia de inteligência artificial, "
+    "da política à aplicação responsável."
+)
+PEDRO_BIO_EN = (
+    "Advises organisations on AI governance and strategy, "
+    "from policy to responsible application."
+)
+_ADVISER_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_ADVISER_MEMO = {"key": None, "exp": 0.0, "data": None}
+ADVISER_MEMO_SECONDS = 120
 
 # Cloudflare Workers AI
 CF_ACCOUNT_ID = os.environ.get("CF_ACCOUNT_ID", "")
@@ -488,40 +507,328 @@ def get_tag_id(slug):
     return get_taxonomy_id("tags", slug)
 
 
-_wp_author_cache = None
-
 def get_wp_author(user_id=1):
-    """Obtém dados do autor principal via WP REST API, com cache em memória."""
-    global _wp_author_cache
-    if _wp_author_cache is not None:
-        return _wp_author_cache
+    """Obtém dados do autor principal via WP REST API, com o cache de cached_get."""
     if not WP_API_URL:
         return {}
     try:
-        r = requests.get(
+        r = cached_get(
             f"{WP_API_URL}/wp-json/wp/v2/users/{user_id}",
             timeout=4,
         )
         if r.status_code == 200:
             a = r.json()
             full_name = html_lib.unescape(a.get("name", ""))
-            initials  = "".join(w[0] for w in full_name.split()[:2]).upper() or "PM"
-            _wp_author_cache = {
-                "name":        full_name,
-                "initials":    initials,
-                "url":         a.get("url", ""),
+            initials = "".join(w[0] for w in full_name.split()[:2]).upper() or "PM"
+            return {
+                "name": full_name,
+                "initials": initials,
+                "url": a.get("url", ""),
                 "description": html_lib.unescape(a.get("description", "")),
             }
-            return _wp_author_cache
     except Exception:
         pass
     return {}
 
 
+def clear_senior_advisers_cache():
+    _ADVISER_MEMO["key"] = None
+    _ADVISER_MEMO["exp"] = 0.0
+    _ADVISER_MEMO["data"] = None
+
+
+def _http_url(value):
+    value = str(value or "").strip()
+    if value.startswith("https://") or value.startswith("http://"):
+        return value
+    return ""
+
+
+def _initials(name):
+    parts = [part for part in (name or "").split() if part]
+    letters = "".join(part[0] for part in parts[:2]).upper()
+    return letters or "PM"
+
+
+def _plain_bio(value):
+    """Texto simples, com parágrafos separados por uma linha em branco."""
+    text = html_lib.unescape(value or "")
+    text = re.sub(r"(?i)<\s*br\s*/?\s*>", "\n", text)
+    text = re.sub(r"(?i)</p>\s*<p[^>]*>", "\n\n", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = text.replace("\xa0", " ")
+    blocks = []
+    for block in re.split(r"\n{2,}", text):
+        line = re.sub(r"\s+", " ", block).strip()
+        if line:
+            blocks.append(line)
+    return "\n\n".join(blocks)
+
+
+def _truncate(value, limit):
+    text = re.sub(r"\s+", " ", value or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(".,;:")
+    return (cut or text[: limit - 1].rstrip()) + "…"
+
+
+def _meta_description(headline, bio, limit=160):
+    headline = re.sub(r"\s+", " ", headline or "").strip()
+    bio = re.sub(r"\s+", " ", bio or "").strip()
+    if headline and bio:
+        text = f"{headline}. {bio}"
+    else:
+        text = headline or bio
+    return _truncate(text, limit)
+
+
+def _normalize_adviser(raw):
+    if not isinstance(raw, dict):
+        return None
+    name = re.sub(r"<[^>]+>", "", html_lib.unescape(str(raw.get("name") or "")))
+    name = re.sub(r"\s+", " ", name).strip()
+    slug = str(raw.get("slug") or "").strip().lower()
+    if not name or not _ADVISER_SLUG.match(slug):
+        return None
+    photo = raw.get("photo") if isinstance(raw.get("photo"), dict) else {}
+    full = _http_url(photo.get("full"))
+    medium = _http_url(photo.get("medium")) or full
+    if not full:
+        medium = ""
+    try:
+        order = int(raw.get("order") or 0)
+    except (TypeError, ValueError):
+        order = 0
+    featured = raw.get("featured")
+    if isinstance(featured, str):
+        featured = featured.strip().lower() in {"1", "true", "yes", "on"}
+    else:
+        featured = bool(featured)
+    try:
+        adviser_id = int(raw["id"]) if raw.get("id") not in (None, "") else None
+    except (TypeError, ValueError, KeyError):
+        adviser_id = None
+    bio_pt = _plain_bio(raw.get("bio_pt"))
+    bio_en = _plain_bio(raw.get("bio_en"))
+    headline_pt = re.sub(r"\s+", " ", _plain_bio(raw.get("headline_pt"))).strip()
+    headline_en = re.sub(r"\s+", " ", _plain_bio(raw.get("headline_en"))).strip()
+    return {
+        "id": adviser_id,
+        "slug": slug,
+        "name": name,
+        "headline_pt": headline_pt,
+        "headline_en": headline_en,
+        "bio_pt": bio_pt,
+        "bio_en": bio_en,
+        "bio_short_pt": _truncate(bio_pt, 180),
+        "bio_short_en": _truncate(bio_en, 180),
+        "photo_full": full,
+        "photo_medium": medium,
+        "initials": _initials(name),
+        "linkedin": _http_url(raw.get("linkedin")),
+        "booking_url": _http_url(raw.get("booking_url")),
+        "featured": featured,
+        "order": order,
+    }
+
+
+def fallback_adviser():
+    """Pedro Martins, quando o endpoint ainda não responde."""
+    return _normalize_adviser({
+        "id": 1,
+        "slug": "pedro-martins",
+        "name": "Pedro Martins",
+        "headline_pt": PEDRO_HEADLINE,
+        "headline_en": PEDRO_HEADLINE,
+        "bio_pt": PEDRO_BIO_PT,
+        "bio_en": PEDRO_BIO_EN,
+        "photo": None,
+        "linkedin": PEDRO_LINKEDIN,
+        "booking_url": ZOHO_BOOKINGS_URL or DEFAULT_ZOHO_BOOKINGS_URL,
+        "featured": True,
+        "order": 0,
+    })
+
+
+def _load_senior_advisers():
+    if not WP_API_URL:
+        return [fallback_adviser()]
+    url = f"{WP_API_URL}/wp-json/aigov/v1/senior-advisers"
+    try:
+        response = cached_get(url, timeout=4)
+        response.raise_for_status()
+        payload = response.json()
+    except Exception:
+        return [fallback_adviser()]
+    if not isinstance(payload, list) or not payload:
+        return [fallback_adviser()]
+    advisers = [item for item in (_normalize_adviser(row) for row in payload) if item]
+    if not advisers:
+        return [fallback_adviser()]
+    return sorted(advisers, key=lambda item: (item["order"], item["name"].casefold()))
+
+
+def get_senior_advisers():
+    """Lista pública de senior advisers. Cai no perfil do Pedro se a origem falhar."""
+    key = (WP_API_URL, ZOHO_BOOKINGS_URL)
+    now = time.monotonic()
+    if (
+        _ADVISER_MEMO["key"] == key
+        and _ADVISER_MEMO["data"] is not None
+        and _ADVISER_MEMO["exp"] > now
+    ):
+        return _ADVISER_MEMO["data"]
+    data = _load_senior_advisers()
+    _ADVISER_MEMO["key"] = key
+    _ADVISER_MEMO["exp"] = now + ADVISER_MEMO_SECONDS
+    _ADVISER_MEMO["data"] = data
+    return data
+
+
+def select_featured(advisers):
+    """O primeiro com featured, senão pedro-martins, senão o primeiro da lista."""
+    if not advisers:
+        return fallback_adviser()
+    for adviser in advisers:
+        if adviser.get("featured"):
+            return adviser
+    for adviser in advisers:
+        if adviser.get("slug") == "pedro-martins":
+            return adviser
+    return advisers[0]
+
+
+def match_adviser(author, advisers):
+    """Associa o autor de um artigo a um consultor, por id do WP ou pelo nome."""
+    if not author or not advisers:
+        return None
+    author_id = author.get("id")
+    try:
+        author_id = int(author_id) if author_id not in (None, "") else None
+    except (TypeError, ValueError):
+        author_id = None
+    if author_id is not None:
+        for adviser in advisers:
+            if adviser.get("id") == author_id:
+                return adviser
+    name = re.sub(r"\s+", " ", author.get("name") or "").strip().casefold()
+    if not name:
+        return None
+    for adviser in advisers:
+        if adviser["name"].casefold() == name:
+            return adviser
+    return None
+
+
+def adviser_booking_url(adviser):
+    if adviser and adviser.get("booking_url"):
+        return adviser["booking_url"]
+    return ZOHO_BOOKINGS_URL or DEFAULT_ZOHO_BOOKINGS_URL
+
+
+def adviser_by_slug(slug):
+    slug = (slug or "").strip().lower()
+    if not _ADVISER_SLUG.match(slug):
+        return None
+    for adviser in get_senior_advisers():
+        if adviser["slug"] == slug:
+            return adviser
+    return None
+
+
+def adviser_qr_target(slug, lang):
+    path = f"/en/advisers/{slug}" if lang == "en" else f"/consultores/{slug}"
+    query = urlencode([
+        ("utm_source", "qr"),
+        ("utm_medium", "offline"),
+        ("utm_campaign", "cartao-digital"),
+        ("utm_content", slug),
+    ])
+    return f"{CANONICAL_ORIGIN}{path}?{query}"
+
+
+def present_adviser(adviser, lang):
+    """Vista de um consultor já no idioma da página."""
+    en = lang == "en"
+    headline = (adviser["headline_en"] if en else adviser["headline_pt"]) or PEDRO_HEADLINE
+    bio = adviser["bio_en"] if en else adviser["bio_pt"]
+    slug = adviser["slug"]
+    profile_path = f"/en/advisers/{slug}" if en else f"/consultores/{slug}"
+    other_path = f"/consultores/{slug}" if en else f"/en/advisers/{slug}"
+    profile_url = CANONICAL_ORIGIN + profile_path
+    description = _meta_description(headline, bio)
+    person = {
+        "@type": "Person",
+        "name": adviser["name"],
+        "jobTitle": headline,
+        "description": description,
+        "url": profile_url,
+        "worksFor": {
+            "@type": "Organization",
+            "name": "AI Governance Network",
+            "url": CANONICAL_ORIGIN + "/",
+        },
+    }
+    if adviser.get("photo_full"):
+        person["image"] = adviser["photo_full"]
+    if adviser.get("linkedin"):
+        person["sameAs"] = [adviser["linkedin"]]
+    payload = {
+        "@context": "https://schema.org",
+        "@type": "ProfilePage",
+        "url": profile_url,
+        "mainEntity": person,
+    }
+    jsonld = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
+    return {
+        "id": adviser.get("id"),
+        "slug": slug,
+        "name": adviser["name"],
+        "initials": adviser.get("initials") or _initials(adviser["name"]),
+        "headline": headline,
+        "bio_paragraphs": [part for part in (bio or "").split("\n\n") if part.strip()],
+        "bio_short": _truncate(bio, 180),
+        "photo": adviser.get("photo_medium") or adviser.get("photo_full") or "",
+        "photo_full": adviser.get("photo_full") or "",
+        "linkedin": adviser.get("linkedin") or "",
+        "profile_path": profile_path,
+        "profile_url": profile_url,
+        "other_path": other_path,
+        "book_path": ("/en/book?consultor=" if en else "/book?consultor=") + slug,
+        "qr_png": profile_path + "/qr.png",
+        "qr_svg": profile_path + "/qr.svg",
+        "index_path": "/en/advisers" if en else "/consultores",
+        "title": f"{adviser['name']}, {headline} | AI Governance Network",
+        "description": description,
+        "jsonld": Markup(jsonld),
+        "share_url": profile_url,
+        "featured": bool(adviser.get("featured")),
+    }
+
+
+def _request_adviser_slug():
+    slug = (request.args.get("consultor") or "").strip()
+    if not slug and (request.path or "").startswith("/en"):
+        slug = (request.args.get("adviser") or request.args.get("advisor") or "").strip()
+    return slug
+
+
+def _booking_context():
+    adviser = adviser_by_slug(_request_adviser_slug()) or select_featured(get_senior_advisers())
+    lang = "en" if (request.path or "").startswith("/en") else "pt"
+    view = present_adviser(adviser, lang)
+    return view, adviser_booking_url(adviser)
+
+
 @app.context_processor
 def inject_author():
-    """Disponibiliza {{ wp_author }} em todos os templates."""
-    return {"wp_author": get_wp_author()}
+    """Disponibiliza {{ wp_author }} e {{ featured_adviser }} em todos os templates."""
+    try:
+        featured = select_featured(get_senior_advisers())
+    except Exception:
+        featured = fallback_adviser()
+    return {"wp_author": get_wp_author(), "featured_adviser": featured}
 
 
 def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
@@ -737,6 +1044,7 @@ def get_wp_post_by_slug(wp_slug):
         try:
             a = p["_embedded"]["author"][0]
             author = {
+                "id": a.get("id"),
                 "name": a.get("name", ""),
                 "url":  a.get("url", ""),   # campo "Website" do perfil WP → LinkedIn
                 "description": a.get("description", ""),
@@ -772,6 +1080,13 @@ def _render_article(slug, lang):
 
     # Slug base, sem -en, para os links limpos do seletor de idioma
     art["slug"] = base
+    author = art.get("author") or {}
+    matched = match_adviser(author, get_senior_advisers())
+    if matched and author.get("name"):
+        author["adviser_slug"] = matched["slug"]
+        author["photo"] = matched.get("photo_medium") or matched.get("photo_full") or ""
+        author["initials"] = matched.get("initials") or ""
+        art["author"] = author
     return render_template("article.html", article=art, lang=lang)
 
 
@@ -807,12 +1122,88 @@ def terms_en():
 
 @app.route("/book")
 def book():
-    return render_template("book.html", zoho_url=ZOHO_BOOKINGS_URL)
+    adviser, zoho_url = _booking_context()
+    return render_template("book.html", zoho_url=zoho_url, booking_adviser=adviser)
 
 
 @app.route("/en/book")
 def book_en():
-    return render_template("book_en.html", zoho_url=ZOHO_BOOKINGS_URL)
+    adviser, zoho_url = _booking_context()
+    return render_template("book_en.html", zoho_url=zoho_url, booking_adviser=adviser)
+
+
+def _render_adviser_index(lang):
+    advisers = [present_adviser(item, lang) for item in get_senior_advisers()]
+    template = "consultores_en.html" if lang == "en" else "consultores.html"
+    return render_template(template, advisers=advisers, lang=lang)
+
+
+def _render_adviser_profile(slug, lang):
+    adviser = adviser_by_slug(slug)
+    if adviser is None:
+        abort(404)
+    template = "consultor_en.html" if lang == "en" else "consultor.html"
+    return render_template(template, adviser=present_adviser(adviser, lang), lang=lang)
+
+
+@app.route("/consultores")
+def consultores():
+    return _render_adviser_index("pt")
+
+
+@app.route("/en/advisers")
+def advisers_en():
+    return _render_adviser_index("en")
+
+
+@app.route("/consultores/<slug>")
+def consultor(slug):
+    return _render_adviser_profile(slug, "pt")
+
+
+@app.route("/en/advisers/<slug>")
+def adviser_en(slug):
+    return _render_adviser_profile(slug, "en")
+
+
+def _qr_response(slug, lang, kind):
+    adviser = adviser_by_slug(slug)
+    if adviser is None:
+        abort(404)
+    import segno
+    qr = segno.make(
+        adviser_qr_target(adviser["slug"], lang),
+        error="q",
+        boost_error=False,
+    )
+    buf = io.BytesIO()
+    qr.save(buf, kind=kind, scale=8, border=2)
+    mimetype = "image/svg+xml" if kind == "svg" else "image/png"
+    response = Response(buf.getvalue(), mimetype=mimetype)
+    response.headers["Content-Type"] = mimetype
+    response.headers["X-Robots-Tag"] = "noindex"
+    response.headers["Cache-Control"] = "public, max-age=604800"
+    return response
+
+
+@app.route("/consultores/<slug>/qr.svg")
+def consultor_qr_svg(slug):
+    return _qr_response(slug, "pt", "svg")
+
+
+@app.route("/consultores/<slug>/qr.png")
+def consultor_qr_png(slug):
+    return _qr_response(slug, "pt", "png")
+
+
+@app.route("/en/advisers/<slug>/qr.svg")
+def adviser_qr_svg_en(slug):
+    return _qr_response(slug, "en", "svg")
+
+
+@app.route("/en/advisers/<slug>/qr.png")
+def adviser_qr_png_en(slug):
+    return _qr_response(slug, "en", "png")
 
 
 @app.route("/lab")
@@ -943,6 +1334,7 @@ _LANG_PAIRS = (
     ("/framework/agentes", "/en/framework/agents"),
     ("/observatorio", "/en/observatory"),
     ("/publicacoes", "/en/publicacoes"),
+    ("/consultores", "/en/advisers"),
     ("/book", "/en/book"),
     ("/politica-de-privacidade", "/en/privacy-policy"),
     ("/termos", "/en/terms"),
@@ -982,6 +1374,14 @@ def preferred_path(path, lang):
         slug = category.group(1)
         pt, en = f"/publicacoes/{slug}", f"/en/publicacoes/{slug}"
         if lang == "en" or (lang is None and path.startswith("/en/")):
+            return en
+        return pt
+    adviser_pt = re.fullmatch(r"/consultores/([^/]+)", path)
+    adviser_en_path = re.fullmatch(r"/en/advisers/([^/]+)", path)
+    if adviser_pt or adviser_en_path:
+        slug = (adviser_pt or adviser_en_path).group(1)
+        pt, en = f"/consultores/{slug}", f"/en/advisers/{slug}"
+        if lang == "en" or (lang is None and adviser_en_path):
             return en
         return pt
     if lang == "en":
@@ -1200,6 +1600,10 @@ def robots():
     body = "\n".join([
         "User-agent: *",
         "Allow: /",
+        "Disallow: /consultores/*/qr.svg",
+        "Disallow: /consultores/*/qr.png",
+        "Disallow: /en/advisers/*/qr.svg",
+        "Disallow: /en/advisers/*/qr.png",
         "",
         f"Sitemap: {CANONICAL_ORIGIN}/sitemap.xml",
     ]) + "\n"
@@ -1268,6 +1672,15 @@ def sitemap():
             en_date = dates.get("en") or pt_date
             entries.append((pt, pt_date, pt, en))
             entries.append((en, en_date, pt, en))
+    except Exception:
+        pass
+
+    try:
+        for adviser in get_senior_advisers():
+            pt = f"/consultores/{adviser['slug']}"
+            en = f"/en/advisers/{adviser['slug']}"
+            entries.append((pt, "2026-12-14", pt, en))
+            entries.append((en, "2026-12-14", pt, en))
     except Exception:
         pass
 

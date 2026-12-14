@@ -1,0 +1,58 @@
+{% set lang = 'pt' %}
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {% include '_favicon.html' %}
+  {% include '_google_analytics.html' %}
+  {% set page_title = 'Consultores — AI Governance Network' %}
+  {% set page_description = 'Consultores da AI Governance Network em governação e estratégia de inteligência artificial.' %}
+  {% set canon = 'https://www.ai-gov.network/consultores' %}
+  {% set href_pt = canon %}
+  {% set href_en = 'https://www.ai-gov.network/en/advisers' %}
+  {% include '_adviser_seo.html' %}
+  <link rel="stylesheet" href="/static/fonts/fonts.css?v={{ asset_version('fonts/fonts.css') }}">
+  {% include '_adviser_nav_css.html' %}
+</head>
+<body>
+  <nav>
+    <div class="nav-brand">
+      {% include '_adviser_nav.html' %}
+      {% include '_header_cta.html' %}
+    </div>
+    {% include '_nav_toggle.html' %}
+    <ul class="nav-links" id="site-nav-links">
+      <li><a href="/framework">Framework</a></li>
+      <li><a href="/observatorio">Observatório</a></li>
+      <li><a href="/consultores" class="active" aria-current="page">Consultores</a></li>
+      <li><a href="/book">Agendar</a></li>
+      <li><a href="/en/advisers">EN</a></li>
+    </ul>
+  </nav>
+  {% include '_mission_strip.html' %}
+  <main class="adviser-page index">
+    <span class="eyebrow">Senior Advisers</span>
+    <h1>Consultores</h1>
+    <p class="adviser-lead">{{ page_description }}</p>
+    <ul class="adviser-index">
+      {% for item in advisers %}
+      <li>
+        <a href="{{ item.profile_path }}">
+          {% if item.photo %}
+          <img src="{{ item.photo }}" alt="">
+          {% else %}
+          <span class="adviser-card-initials" aria-hidden="true">{{ item.initials }}</span>
+          {% endif %}
+          <span class="adviser-index-copy">
+            <strong>{{ item.name }}</strong>
+            <span class="adviser-role">{{ item.headline }}</span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </main>
+  {% include '_legal_footer.html' %}
+</body>
+</html>

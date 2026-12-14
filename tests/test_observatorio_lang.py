@@ -1,5 +1,6 @@
 """O Observatório tem detalhe em inglês e o seletor de idioma aponta para a página equivalente."""
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -33,7 +34,7 @@ def test_language_switch_points_at_the_equivalent_page():
         page = client.get(path)
         assert page.status_code == 200, path
         html = page.get_data(as_text=True)
-        assert f'href="{target}">{label}<' in html, path
+        assert re.search(rf'href="{re.escape(target)}"[^>]*>{label}<', html), path
 
 
 def test_observatory_detail_exists_in_both_languages():

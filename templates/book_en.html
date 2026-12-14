@@ -161,7 +161,7 @@
   <!-- NAV -->
   <nav>
     <div class="nav-brand">
-      <a href="/en" class="nav-logo">{% include '_nav_mark.html' %}Pedro Martins</a>
+      {% with nav_lang='en' %}{% include '_adviser_nav.html' %}{% endwith %}
       {% with nav_lang='en' %}{% include '_header_cta.html' %}{% endwith %}
     </div>
     {% with nav_lang='en' %}{% include '_nav_toggle.html' %}{% endwith %}
@@ -182,6 +182,20 @@
       Pick a slot for a 30-minute one to one session. The calendar displays current availability — please choose the day and the hour.
     </p>
 
+    {% if booking_adviser %}
+    <aside class="booking-adviser">
+      {% if booking_adviser.photo %}
+      <img src="{{ booking_adviser.photo }}" alt="">
+      {% else %}
+      <span class="booking-adviser-initials" aria-hidden="true">{{ booking_adviser.initials }}</span>
+      {% endif %}
+      <div>
+        <strong>{{ booking_adviser.name }}</strong>
+        {% if booking_adviser.headline %}<span class="booking-adviser-headline">{{ booking_adviser.headline }}</span>{% endif %}
+      </div>
+    </aside>
+    {% endif %}
+
     <div class="calwrap">
       <div class="calbar">Calendar availability</div>
       {% if zoho_url %}
@@ -201,7 +215,7 @@
   <script>
     window.addEventListener('load', function () {
       Bookings.inlineEmbed({
-        url: "{{ zoho_url }}",
+        url: {{ zoho_url|tojson }},
         parent: "#zoho-bookings-inline",
         height: "760px"
       });

@@ -267,7 +267,7 @@
   <!-- NAV -->
   <nav>
     <div class="nav-brand">
-    <a href="/en" class="nav-logo">{% include '_nav_mark.html' %}Pedro Martins</a>
+    {% with nav_lang='en' %}{% include '_adviser_nav.html' %}{% endwith %}
     {% with nav_lang='en' %}{% include '_header_cta.html' %}{% endwith %}
     </div>
     {% with nav_lang='en' %}{% include '_nav_toggle.html' %}{% endwith %}

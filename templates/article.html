@@ -312,6 +312,12 @@
     }
     .author-info { display: flex; flex-direction: column; gap: 0.2rem; }
     .author-info strong { color: var(--navy); font-size: 0.95rem; display: block; }
+    .author-info strong a.author-name {
+      color: var(--navy); font-size: inherit; letter-spacing: 0;
+      text-decoration: none; margin: 0;
+    }
+    .author-info strong a.author-name:hover { color: var(--teal); text-decoration: none; }
+    img.author-avatar { object-fit: cover; display: block; }
     .author-info span   { color: var(--muted); font-size: 0.82rem; font-weight: 300; display: block; }
     .author-info a {
       color: var(--teal); font-size: 0.78rem; text-decoration: none;
@@ -355,7 +361,7 @@
   <!-- NAV -->
   <nav>
     <div class="nav-brand">
-    <a href="{{ '/' if lang == 'pt' else '/en' }}" class="nav-logo">{% include '_nav_mark.html' %}Pedro Martins</a>
+    {% include '_adviser_nav.html' %}
     {% include '_header_cta.html' %}
     </div>
     {% include '_nav_toggle.html' %}
@@ -425,9 +431,13 @@
     <!-- AUTHOR CARD -->
     {% if article.author and article.author.name %}
     <div class="author-card">
-      <div class="author-avatar">{{ wp_author.initials or 'PM' }}</div>
+      {% if article.author.photo %}
+      <img class="author-avatar" src="{{ article.author.photo }}" alt="">
+      {% else %}
+      <div class="author-avatar">{{ article.author.initials or wp_author.initials or 'PM' }}</div>
+      {% endif %}
       <div class="author-info">
-        <strong>{{ article.author.name }}</strong>
+        <strong>{% if article.author.adviser_slug %}<a class="author-name" href="{{ ('/en/advisers/' if lang == 'en' else '/consultores/') ~ article.author.adviser_slug }}">{{ article.author.name }}</a>{% else %}{{ article.author.name }}{% endif %}</strong>
         {% if article.author.description %}
         <span>{{ article.author.description | safe }}</span>
         {% endif %}

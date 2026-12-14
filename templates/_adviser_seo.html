@@ -1,0 +1,25 @@
+<title>{{ page_title }}</title>
+<meta name="description" content="{{ page_description }}">
+<link rel="canonical" href="{{ canon }}">
+<link rel="alternate" hreflang="pt-PT" href="{{ href_pt }}">
+<link rel="alternate" hreflang="en" href="{{ href_en }}">
+<link rel="alternate" hreflang="x-default" href="{{ href_pt }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AI Governance Network">
+<meta property="og:locale" content="{{ 'en_GB' if lang == 'en' else 'pt_PT' }}">
+<meta property="og:title" content="{{ page_title }}">
+<meta property="og:description" content="{{ page_description }}">
+<meta property="og:url" content="{{ canon }}">
+{% if og_photo %}
+<meta property="og:image" content="{{ og_photo }}">
+<meta name="twitter:image" content="{{ og_photo }}">
+{% elif og_image %}
+<meta property="og:image" content="{{ og_image }}">
+<meta name="twitter:image" content="{{ og_image }}">
+{% endif %}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ page_title }}">
+<meta name="twitter:description" content="{{ page_description }}">
+{% if jsonld is defined and jsonld %}
+<script type="application/ld+json">{{ jsonld }}</script>
+{% endif %}
