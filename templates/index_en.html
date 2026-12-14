@@ -498,11 +498,13 @@
     @media (prefers-reduced-motion: reduce) {
       .training-viewport { scroll-behavior: auto; }
       .training-card, .training-nav, .training-link svg { transition: none; }
+      .fw-track{ transition:none; }
+      .fw-nav svg{ animation:none; opacity:1; }
     }
     /* ════════ FRAMEWORK CAROUSEL (dentro do hero-right) ════════ */
     .fw-carousel{ position:relative; width:100%; }
     .fw-viewport{ overflow:hidden; }
-    .fw-track{ display:flex; transition:transform .55s cubic-bezier(.4,0,.2,1); will-change:transform; }
+    .fw-track{ display:flex; transition:transform 1.25s cubic-bezier(.22,1,.36,1); will-change:transform; }
     html[data-fw="nis2"] .fw-track{ transform:translateX(-100%); }
     html[data-fw="observatorio"] .fw-track{ transform:translateX(-200%); }
     html[data-fw="aiact"] .fw-track{ transform:translateX(-300%); }
@@ -511,8 +513,12 @@
     .fw-frame{ position:relative; width:calc(1080px * var(--s,0.5)); height:calc(1200px * var(--s,0.5)); }
     .fw-card{ position:absolute; top:0; left:0; width:1080px; height:auto; transform:scale(var(--s,0.45)); transform-origin:top left; background:var(--cream); border:1px solid var(--line); box-shadow:0 24px 70px rgba(26,45,61,0.16); color:var(--navy); overflow:hidden; display:flex; flex-direction:column; }
 
-    .fw-nav{ position:absolute; top:50%; transform:translateY(-50%); width:50px; height:50px; border-radius:50%; border:1px solid var(--line); background:rgba(255,255,255,0.92); color:var(--navy); display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:5; transition:all .2s; }
+    .fw-nav{ position:absolute; top:50%; transform:translateY(-50%); width:50px; height:50px; border-radius:50%; border:1px solid var(--line); background:rgba(255,255,255,0.92); color:var(--navy); display:flex; align-items:center; justify-content:center; cursor:pointer; z-index:5; transition:border-color .4s ease, color .4s ease; }
     .fw-nav:hover{ border-color:var(--teal); color:var(--teal); }
+    .fw-nav svg{ animation:fw-nudge 3.6s ease-in-out infinite; }
+    .fw-prev svg{ animation-name:fw-nudge-prev; }
+    @keyframes fw-nudge{ 0%, 72%, 100%{ transform:translateX(0); opacity:.55; } 86%{ transform:translateX(2px); opacity:.9; } }
+    @keyframes fw-nudge-prev{ 0%, 72%, 100%{ transform:translateX(0); opacity:.55; } 86%{ transform:translateX(-2px); opacity:.9; } }
     .fw-prev{ left:0.5rem; } .fw-next{ right:0.5rem; }
     .fw-dots{ display:flex; justify-content:center; gap:0.6rem; margin-top:1.6rem; }
     .fw-dot{ width:9px; height:9px; border-radius:50%; border:none; padding:0; background:rgba(26,45,61,0.18); cursor:pointer; transition:all .2s; }
@@ -818,6 +824,12 @@
     var track   = document.getElementById('fwTrack');
     if(!track) return;
     var slides  = Array.prototype.slice.call(track.querySelectorAll('.fw-slide'));
+    var count = slides.length;
+    var loop = slides[0].cloneNode(true);
+    loop.setAttribute('aria-hidden', 'true');
+    loop.setAttribute('data-clone', '');
+    loop.querySelectorAll('a, button').forEach(function(el){ el.tabIndex = -1; });
+    track.appendChild(loop);
     var prev    = document.getElementById('fwPrev');
     var next    = document.getElementById('fwNext');
     var dotsBox = document.getElementById('fwDots');
@@ -879,20 +891,69 @@
     var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function arm(){
-      if (timer) clearInterval(timer);
+      if (timer) clearTimeout(timer);
       timer = null;
-      if (!dwell || paused || reduceMotion || document.hidden) return;
-      timer = setInterval(function(){ go(i + 1, false); }, dwell);
+      if (!dwell || paused || reduceMotion || document.hidden || i === count) return;
+      timer = setTimeout(function(){ go(i + 1, false); }, dwell);
+    }
+
+    function place(n, animate){
+      if (!animate) track.style.transition = 'none';
+      track.style.transform = 'translateX(' + (-n * 100) + '%)';
+      if (!animate) {
+        track.offsetHeight;
+        track.style.transition = '';
+      }
+    }
+
+    function paint(n, manual){
+      var shown = n === count ? 0 : n;
+      dots.forEach(function(d, k){ d.classList.toggle('active', k === shown); });
+      if (counter) counter.textContent = (shown + 1) + ' / ' + count;
+      if (manual !== false) remember(shown);
     }
 
     function go(n, manual){
-      i = (n + slides.length) % slides.length;
-      track.style.transform = 'translateX(' + (-i * 100) + '%)';
-      dots.forEach(function(d, k){ d.classList.toggle('active', k === i); });
-      if (counter) counter.textContent = (i + 1) + ' / ' + slides.length;
-      if (manual !== false) remember(i);
-      arm();
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (reduceMotion) {
+        i = n < 0 ? count - 1 : (n >= count ? 0 : n);
+        place(i, false);
+        paint(i, manual);
+        arm();
+        return;
+      }
+      if (n >= count) {
+        i = count;
+        place(count, true);
+        paint(count, manual);
+        return;
+      }
+      if (n < 0) {
+        place(count, false);
+        i = count;
+        requestAnimationFrame(function(){
+          requestAnimationFrame(function(){
+            i = count - 1;
+            place(i, true);
+            paint(i, manual);
+          });
+        });
+        return;
+      }
+      i = n;
+      place(i, true);
+      paint(i, manual);
     }
+
+    track.addEventListener('transitionend', function(e){
+      if (e.target !== track || e.propertyName !== 'transform') return;
+      if (i === count) {
+        i = 0;
+        place(0, false);
+      }
+      arm();
+    });
 
     prev.addEventListener('click', function(){ go(i - 1); });
     next.addEventListener('click', function(){ go(i + 1); });
@@ -926,6 +987,7 @@
 
     rescale();
     go(initialIndex());
+    arm();
     window.addEventListener('load', rescale);
     if (document.fonts && document.fonts.ready) { document.fonts.ready.then(rescale); }
   })();
