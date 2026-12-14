@@ -1,6 +1,8 @@
 flask
+flask-compress
 gunicorn
 requests
 pillow
 numpy
+brotli
 
