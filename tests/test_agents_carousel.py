@@ -28,7 +28,9 @@ def test_agents_card_leads_the_carousel_and_advances_every_two_seconds(monkeypat
         assert href in html
         assert cta in html
         assert "ag-flow" in html
-        assert "ag-dot" in html
+        assert "ag-arrow" in html
         assert "agentes: 1" in html
         assert 'html[data-fw="nis2"] .fw-track{ transform:translateX(-100%); }' in html
-        assert "setInterval(function(){ go(i + 1, false); }, dwell)" in html
+        assert "transition:transform 1.25s cubic-bezier(.22,1,.36,1)" in html
+        assert "setAttribute('data-clone', '')" in html
+        assert "place(count, true)" in html
