@@ -3,7 +3,7 @@
 <head>
   <script>
   (function () {
-    var allowed = { nis2: 1, observatorio: 1, aiact: 1, policy: 1 };
+    var allowed = { agentes: 1, nis2: 1, observatorio: 1, aiact: 1, policy: 1 };
     var id = (location.hash || '').replace(/^#/, '');
     if (!allowed[id]) {
       try { id = sessionStorage.getItem('fw-slide') || ''; } catch (e) { id = ''; }
@@ -503,9 +503,10 @@
     .fw-carousel{ position:relative; width:100%; }
     .fw-viewport{ overflow:hidden; }
     .fw-track{ display:flex; transition:transform .55s cubic-bezier(.4,0,.2,1); will-change:transform; }
-    html[data-fw="observatorio"] .fw-track{ transform:translateX(-100%); }
-    html[data-fw="aiact"] .fw-track{ transform:translateX(-200%); }
-    html[data-fw="policy"] .fw-track{ transform:translateX(-300%); }
+    html[data-fw="nis2"] .fw-track{ transform:translateX(-100%); }
+    html[data-fw="observatorio"] .fw-track{ transform:translateX(-200%); }
+    html[data-fw="aiact"] .fw-track{ transform:translateX(-300%); }
+    html[data-fw="policy"] .fw-track{ transform:translateX(-400%); }
     .fw-slide{ flex:0 0 100%; display:flex; justify-content:center; padding:0.5rem 0; }
     .fw-frame{ position:relative; width:calc(1080px * var(--s,0.5)); height:calc(1200px * var(--s,0.5)); }
     .fw-card{ position:absolute; top:0; left:0; width:1080px; height:auto; transform:scale(var(--s,0.45)); transform-origin:top left; background:var(--cream); border:1px solid var(--line); box-shadow:0 24px 70px rgba(26,45,61,0.16); color:var(--navy); overflow:hidden; display:flex; flex-direction:column; }
@@ -627,6 +628,7 @@
       .fw-nav{ display:none; }
     }
   </style>
+  {% include 'carrousel/_agentes_flow_css.html' %}
 
   <!-- Cloudflare Web Analytics -->
   <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9dbd0b155b28463494355b6113e8efcd"}'></script>
@@ -684,7 +686,7 @@ Da visão estratégica à excelência operacional — perspetivas e frameworks. 
 
     <!-- RIGHT: carrossel de frameworks (substitui a imagem) -->
     <div class="hero-right" id="framework">
-      <div class="fw-carousel">
+      <div class="fw-carousel" data-fw-autoplay="2000">
         <button class="fw-nav fw-prev" id="fwPrev" aria-label="Slide anterior">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
@@ -692,6 +694,7 @@ Da visão estratégica à excelência operacional — perspetivas e frameworks. 
         <div class="fw-viewport">
           <div class="fw-track" id="fwTrack">
 
+            {% include 'carrousel/slide_agentes.html' %}
             {% include 'carrousel/slide_nis2.html' %}
             {% include 'carrousel/slide_00_observatorio.html' %}
             {% include 'carrousel/slide_aiact.html' %}
@@ -705,7 +708,7 @@ Da visão estratégica à excelência operacional — perspetivas e frameworks. 
         </button>
 
         <div class="fw-dots" id="fwDots"></div>
-        <div class="fw-counter" id="fwCounter">1 / 4</div>
+        <div class="fw-counter" id="fwCounter">1 / 5</div>
       </div>
     </div>
 
@@ -871,7 +874,7 @@ Da visão estratégica à excelência operacional — perspetivas e frameworks. 
   (function(){
     var track   = document.getElementById('fwTrack');
     if(!track) return;
-    var slides  = Array.prototype.slice.call(track.children);
+    var slides  = Array.prototype.slice.call(track.querySelectorAll('.fw-slide'));
     var prev    = document.getElementById('fwPrev');
     var next    = document.getElementById('fwNext');
     var dotsBox = document.getElementById('fwDots');
@@ -926,12 +929,26 @@ Da visão estratégica à excelência operacional — perspetivas e frameworks. 
       if (slideIndex(fromHash) > 0 || fromHash === (slides[0] && slides[0].getAttribute('data-slide'))) return slideIndex(fromHash);
       return slideIndex(stored);
     }
-    function go(n){
+    var carousel = track.closest('.fw-carousel');
+    var dwell = parseInt(carousel.getAttribute('data-fw-autoplay') || '0', 10);
+    var timer = null;
+    var paused = false;
+    var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function arm(){
+      if (timer) clearInterval(timer);
+      timer = null;
+      if (!dwell || paused || reduceMotion || document.hidden) return;
+      timer = setInterval(function(){ go(i + 1, false); }, dwell);
+    }
+
+    function go(n, manual){
       i = (n + slides.length) % slides.length;
       track.style.transform = 'translateX(' + (-i * 100) + '%)';
       dots.forEach(function(d, k){ d.classList.toggle('active', k === i); });
       if (counter) counter.textContent = (i + 1) + ' / ' + slides.length;
-      remember(i);
+      if (manual !== false) remember(i);
+      arm();
     }
 
     prev.addEventListener('click', function(){ go(i - 1); });
@@ -953,6 +970,16 @@ Da visão estratégica à excelência operacional — perspetivas e frameworks. 
       if (Math.abs(dx) > 40) { dx < 0 ? go(i + 1) : go(i - 1); }
       x0 = null;
     });
+
+    carousel.addEventListener('mouseenter', function(){ paused = true; arm(); });
+    carousel.addEventListener('mouseleave', function(){ paused = false; arm(); });
+    carousel.addEventListener('focusin', function(){ paused = true; arm(); });
+    carousel.addEventListener('focusout', function(e){
+      if (carousel.contains(e.relatedTarget)) return;
+      paused = false;
+      arm();
+    });
+    document.addEventListener('visibilitychange', arm);
 
     rescale();
     go(initialIndex());
