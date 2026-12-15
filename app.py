@@ -1202,6 +1202,71 @@ def book_en():
     return render_template("book_en.html", zoho_url=zoho_url, booking_adviser=adviser)
 
 
+def _article_href(slug):
+    """O mesmo critério do resto do site: slug com -en vai para /en/article/."""
+    slug = (slug or "").strip()
+    if not slug:
+        return ""
+    if slug.endswith("-en") and len(slug) > 3:
+        return f"/en/article/{slug[:-3]}"
+    return f"/article/{slug}"
+
+
+def adviser_articles(author_id):
+    """Até 10 artigos publicados pelo consultor, do mais recente.
+
+    Se o WordPress não responder, devolve uma lista vazia. A página do
+    perfil continua a renderizar.
+    """
+    if not WP_API_URL or author_id in (None, ""):
+        return []
+    try:
+        author_id = int(author_id)
+    except (TypeError, ValueError):
+        return []
+    try:
+        response = cached_get(
+            f"{WP_API_URL}/wp-json/wp/v2/posts",
+            params={
+                "author": author_id,
+                "status": "publish",
+                "orderby": "date",
+                "order": "desc",
+                "per_page": 10,
+                "_fields": "id,slug,date,title,excerpt,link",
+            },
+            timeout=4,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except Exception:
+        return []
+    if not isinstance(payload, list):
+        return []
+    articles = []
+    for post in payload:
+        if not isinstance(post, dict):
+            continue
+        slug = str(post.get("slug") or "").strip()
+        href = _article_href(slug)
+        title = post.get("title")
+        if isinstance(title, dict):
+            title = title.get("rendered") or ""
+        title = re.sub(r"<[^>]+>", "", html_lib.unescape(str(title or "")))
+        title = re.sub(r"\s+", " ", title).strip()
+        date = str(post.get("date") or "")[:10]
+        if not href or not title or len(date) != 10:
+            continue
+        articles.append({
+            "title": title,
+            "date": date,
+            "href": href,
+            "slug": slug,
+        })
+    articles.sort(key=lambda item: item["date"], reverse=True)
+    return articles[:10]
+
+
 def _adviser_strip_home(lang):
     """A listagem antiga abre o carrossel na homepage."""
     base = "/en" if lang == "en" else "/"
@@ -1218,7 +1283,13 @@ def _render_adviser_profile(slug, lang):
     if _external_profile_url(adviser.get("profile_url")):
         return redirect(adviser_profile_href(adviser, lang), code=301)
     template = "consultor_en.html" if lang == "en" else "consultor.html"
-    return render_template(template, adviser=present_adviser(adviser, lang), lang=lang)
+    articles = adviser_articles(adviser.get("id"))
+    return render_template(
+        template,
+        adviser=present_adviser(adviser, lang),
+        articles=articles,
+        lang=lang,
+    )
 
 
 @app.route("/consultores")

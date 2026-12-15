@@ -56,19 +56,7 @@
     <p class="adviser-bio">{{ paragraph }}</p>
     {% endfor %}
     <p><a class="adviser-text-link" href="{{ adviser.index_path }}">Ver todos os consultores</a></p>
-    <section class="adviser-qr" aria-labelledby="adviser-qr-title">
-      <h2 id="adviser-qr-title">Cartão digital</h2>
-      <img src="{{ adviser.qr_png }}" width="168" height="168" alt="Código QR do perfil de {{ adviser.name }}">
-      <div class="adviser-qr-actions">
-        <a href="{{ adviser.qr_png }}" download>Descarregar QR (PNG)</a>
-        <a href="{{ adviser.qr_svg }}" download>Descarregar QR (SVG)</a>
-      </div>
-      <div class="adviser-share">
-        <label for="adviser-share-url">Ligação do perfil</label>
-        <input id="adviser-share-url" readonly value="{{ adviser.share_url }}">
-        <button type="button" data-copy="{{ adviser.share_url }}" data-copied="Copiado">Copiar</button>
-      </div>
-    </section>
+    {% include '_adviser_articles.html' %}
   </main>
   {% include '_legal_footer.html' %}
 </body>

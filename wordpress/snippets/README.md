@@ -8,7 +8,7 @@ A página que o consultor partilha com os clientes fica na plataforma, não no s
 
 Em inglês: `https://platform.ai-gov.network/en/consultor/<slug>/` (o mesmo efeito com `?lang=en`).
 
-## Actualizar para a versão 2
+## Actualizar para a versão 3
 
 1. No WordPress, abra **Snippets** e edite o snippet **Senior Advisers** (ou crie-o, se ainda não existir).
 2. Substitua o PHP pelo conteúdo actual de `senior-advisers.php`. Não acrescente `<?php`.
@@ -71,7 +71,14 @@ Grave o perfil no fim da página.
 - Fotografia, nome, título, biografia e LinkedIn.
 - Botão **Agendar sessão** / **Book a session** para o site público.
 - Botão **Guardar contacto** / **Save contact**, que descarrega um vCard 3.0 (`.vcf`). Quem tem sessão de senior adviser também o vê.
-- Código QR só quando o visitante tem sessão iniciada e o papel `senior_adviser` (ou é administrador). O HTML anónimo não traz a imagem. O browser pede `GET /wp-json/aigov/v1/senior-advisers/<slug>/qr` com o nonce de sessão. Sem sessão a rota responde 401. A variante com sessão envia `Cache-Control: private, no-store` e `DONOTCACHEPAGE`, para uma cache de página não gravar o QR e o entregar a outra pessoa.
+- **Artigos publicados** / **Published articles**: os 10 artigos mais recentes desse utilizador, do mais novo para o mais antigo. Cada título liga ao site público (`/article/<slug>`, ou `/en/article/<slug>` quando o slug termina em `-en`). Se não houver artigos, a secção não aparece.
+- Código QR só quando o visitante tem sessão iniciada e o papel `senior_adviser` (ou é administrador). O HTML anónimo não traz a imagem. O browser pede `GET /wp-json/aigov/v1/senior-advisers/<slug>/qr` com o nonce de sessão. Sem sessão a rota responde 401. A variante com sessão envia `Cache-Control: private, no-store` e `DONOTCACHEPAGE`, para uma cache de página não gravar o QR e o entregar a outra pessoa. O site público já não mostra este bloco.
+
+## Versão 3
+
+- Lista de artigos na página `/consultor/<slug>/`, como acima.
+- Tamanho de imagem `aigov_adviser_square`: 600×600, corte ao centro (1:1). O endpoint, a página e o vCard usam esta miniatura, com recuo para `medium` e depois para a imagem completa.
+- No perfil do utilizador, por baixo de Fotografia, fica o formato pedido: PNG quadrado, fundo transparente, círculo no site com fundo `#0B3D5C`. Fotos já na biblioteca só ganham o corte novo depois de regenerar as miniaturas.
 
 O vCard sai de `GET /wp-json/aigov/v1/senior-advisers/<slug>/vcard` com `Content-Type: text/vcard; charset=utf-8` e `Content-Disposition: attachment; filename=<slug>.vcf`. Traz nome, título, organização AI-GOV, URL da página, LinkedIn, fotografia, nota com o link de marcação e, se estiverem preenchidos, email e telefone. As linhas usam CRLF, escapam vírgulas e ponto e vírgula, e partem-se aos 75 octetos.
 
@@ -83,6 +90,6 @@ Abra, num browser sem sessão de administrador:
 
 A resposta é uma lista JSON. Cada pessoa tem: `id`, `slug`, `name`, `headline_pt`, `headline_en`, `bio_pt`, `bio_en`, `photo` (com `full` e `medium`, ou `null`), `linkedin`, `booking_url`, `featured`, `order`, `profile_url` e `vcard_url`. Não inclui email, telefone, login nem papéis. O cabeçalho `Cache-Control` pede cache pública de 5 minutos.
 
-`profile_url` é a página na plataforma (`/consultor/<slug>/`). Enquanto este campo não vier na resposta, a landing continua a mostrar o perfil antigo em `/consultores/<slug>`. Quando vem, essa morada redirecciona para a plataforma e o QR do site público passa a apontar para ela.
+`profile_url` é a página na plataforma (`/consultor/<slug>/`). Enquanto este campo não vier na resposta, a landing continua a mostrar o perfil em `/consultores/<slug>`, sem código QR e com a lista de artigos desse consultor. Quando vem, essa morada redirecciona para a plataforma e o QR (só para quem tem sessão de senior adviser) aponta para ela.
 
 Se a lista vier vazia, confirme que a caixa **Senior Adviser** está marcada e o snippet está activo em todo o lado.
