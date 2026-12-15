@@ -1,6 +1,6 @@
 /**
  * Senior Advisers — AI Governance Network
- * Versão 3 (2026-12-15).
+ * Versão 4 (2026-12-15).
  *
  * Colar no plugin Code Snippets (PHP, correr em todo o lado).
  * Não incluir a tag <?php: o plugin já trata o snippet como PHP.
@@ -19,6 +19,10 @@
  * Versão 3 acrescenta os 10 artigos mais recentes do consultor (ligados
  * ao site público) e a miniatura quadrada aigov_adviser_square (600×600).
  *
+ * Versão 4: meta aigov_author_ids (só quem promove utilizadores) e
+ * author_ids na lista JSON. Os artigos passam a sair desses autores.
+ * O id do próprio consultor entra sempre.
+ *
  * Cache do QR: o HTML público não contém a imagem. Quem tem sessão recebe
  * Cache-Control: private, no-store e um script que pede
  * GET /wp-json/aigov/v1/senior-advisers/<slug>/qr com o nonce wp_rest.
@@ -33,7 +37,7 @@ if (!defined('ABSPATH')) {
 }
 
 if (!defined('AIGOV_ADVISERS_VERSION')) {
-    define('AIGOV_ADVISERS_VERSION', '3');
+    define('AIGOV_ADVISERS_VERSION', '4');
 }
 
 add_action('init', function () {
@@ -210,6 +214,37 @@ function aigov_profile_fields($user) {
                 <p class="description">Número inteiro. A lista ordena por este valor e, em empate, pelo nome.</p>
             </td>
         </tr>
+        <tr>
+            <th scope="row">Autores dos artigos</th>
+            <td>
+                <input type="hidden" name="aigov_author_ids_present" value="1">
+                <fieldset>
+                    <legend class="screen-reader-text">Autores dos artigos</legend>
+                    <?php
+                    $selected = aigov_author_ids_for($user->ID);
+                    $choices = aigov_article_author_choices();
+                    if (!$choices) :
+                    ?>
+                    <p class="description">Não há utilizadores com permissão para editar artigos.</p>
+                    <?php
+                    else :
+                        foreach ($choices as $choice) :
+                            $cid = (int) $choice->ID;
+                            $is_self = $cid === (int) $user->ID;
+                    ?>
+                    <label for="aigov_author_<?php echo $cid; ?>" style="display:block;margin:0 0 .35rem;">
+                        <input type="checkbox" name="aigov_author_ids[]" id="aigov_author_<?php echo $cid; ?>" value="<?php echo esc_attr((string) $cid); ?>" <?php checked(in_array($cid, $selected, true)); ?> <?php disabled($is_self); ?>>
+                        <?php echo esc_html($choice->display_name); ?>
+                        <span class="description">(n.º <?php echo $cid; ?><?php echo $is_self ? ', este perfil — entra sempre' : ''; ?>)</span>
+                    </label>
+                    <?php
+                        endforeach;
+                    endif;
+                    ?>
+                </fieldset>
+                <p class="description">Quem promove utilizadores escolhe os autores cujos artigos aparecem neste perfil. O próprio consultor entra sempre. Para o Pedro, marcar o utilizador Pedro Martins (admin, n.º 1).</p>
+            </td>
+        </tr>
         <?php endif; ?>
     </table>
     <?php
@@ -289,6 +324,9 @@ function aigov_save_profile($user_id) {
             $order = 0;
         }
         update_user_meta($user_id, 'aigov_order', $order);
+        if (!empty($_POST['aigov_author_ids_present'])) {
+            update_user_meta($user_id, 'aigov_author_ids', aigov_posted_author_ids());
+        }
     }
 
     aigov_sync_senior_adviser_role($user_id);
@@ -431,6 +469,7 @@ function aigov_adviser_rows() {
             'contact_phone' => aigov_sanitize_phone((string) get_user_meta($user->ID, 'aigov_contact_phone', true)),
             'profile_url' => aigov_profile_url($slug),
             'vcard_url' => aigov_vcard_url($slug),
+            'author_ids' => aigov_author_ids_for($user->ID),
         );
     }
     usort($rows, function ($a, $b) {
@@ -698,13 +737,82 @@ function aigov_landing_article_url($slug) {
     return 'https://www.ai-gov.network/article/' . rawurlencode($slug);
 }
 
+function aigov_article_author_choices() {
+    $users = get_users(array(
+        'capability' => 'edit_posts',
+        'orderby' => 'display_name',
+        'order' => 'ASC',
+    ));
+    if (!$users) {
+        $users = get_users(array(
+            'role__in' => array('administrator', 'editor', 'author', 'contributor'),
+            'orderby' => 'display_name',
+            'order' => 'ASC',
+        ));
+    }
+    $choices = array();
+    foreach ($users as $user) {
+        if ($user instanceof WP_User && user_can($user, 'edit_posts')) {
+            $choices[] = $user;
+        }
+    }
+    return $choices;
+}
+
+function aigov_stored_author_ids($user_id) {
+    $raw = get_user_meta($user_id, 'aigov_author_ids', true);
+    if (!is_array($raw)) {
+        return array();
+    }
+    $ids = array();
+    foreach ($raw as $id) {
+        $id = (int) $id;
+        if ($id > 0) {
+            $ids[$id] = $id;
+        }
+    }
+    return array_values($ids);
+}
+
+function aigov_author_ids_for($user_id) {
+    $ids = aigov_stored_author_ids($user_id);
+    $ids[] = (int) $user_id;
+    $clean = array();
+    foreach ($ids as $id) {
+        $id = (int) $id;
+        if ($id > 0) {
+            $clean[$id] = $id;
+        }
+    }
+    $clean = array_values($clean);
+    sort($clean, SORT_NUMERIC);
+    return $clean;
+}
+
+function aigov_posted_author_ids() {
+    $allowed = array();
+    foreach (aigov_article_author_choices() as $choice) {
+        $allowed[(int) $choice->ID] = true;
+    }
+    $posted = isset($_POST['aigov_author_ids']) ? (array) wp_unslash($_POST['aigov_author_ids']) : array();
+    $clean = array();
+    foreach ($posted as $id) {
+        $id = (int) $id;
+        if ($id > 0 && !empty($allowed[$id])) {
+            $clean[$id] = $id;
+        }
+    }
+    return array_values($clean);
+}
+
 function aigov_profile_articles($user_id) {
     $user_id = (int) $user_id;
     if ($user_id < 1) {
         return array();
     }
+    $author_ids = aigov_author_ids_for($user_id);
     $query = new WP_Query(array(
-        'author' => $user_id,
+        'author__in' => $author_ids,
         'post_type' => 'post',
         'post_status' => 'publish',
         'orderby' => 'date',

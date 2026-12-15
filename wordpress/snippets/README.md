@@ -8,7 +8,7 @@ A página que o consultor partilha com os clientes fica na plataforma, não no s
 
 Em inglês: `https://platform.ai-gov.network/en/consultor/<slug>/` (o mesmo efeito com `?lang=en`).
 
-## Actualizar para a versão 3
+## Actualizar para a versão 4
 
 1. No WordPress, abra **Snippets** e edite o snippet **Senior Advisers** (ou crie-o, se ainda não existir).
 2. Substitua o PHP pelo conteúdo actual de `senior-advisers.php`. Não acrescente `<?php`.
@@ -63,6 +63,7 @@ Abra **Utilizadores → Perfil** (o próprio) ou **Utilizadores → Editar**. A 
 | Slug público | Minúsculas e hífenes, sem espaços. Para o Pedro Martins use `pedro-martins`. Se gravar o campo vazio, o slug anterior não é apagado. |
 | Destaque | Só para quem promove utilizadores. Realça o cartão no carrossel de Agendar. Se ninguém estiver em destaque, o site usa `pedro-martins`. |
 | Ordem | Só para quem promove utilizadores. Inteiro. A lista ordena por este número e, em empate, pelo nome. `0` vem primeiro. |
+| Autores dos artigos | Só para quem promove utilizadores. Caixas dos utilizadores que podem editar artigos. O próprio consultor entra sempre. Para o Pedro, marcar o utilizador Pedro Martins (admin, n.º 1) em Autores dos artigos. |
 
 Grave o perfil no fim da página.
 
@@ -71,8 +72,12 @@ Grave o perfil no fim da página.
 - Fotografia, nome, título, biografia e LinkedIn.
 - Botão **Agendar sessão** / **Book a session** para o site público.
 - Botão **Guardar contacto** / **Save contact**, que descarrega um vCard 3.0 (`.vcf`). Quem tem sessão de senior adviser também o vê.
-- **Artigos publicados** / **Published articles**: os 10 artigos mais recentes desse utilizador, do mais novo para o mais antigo. Cada título liga ao site público (`/article/<slug>`, ou `/en/article/<slug>` quando o slug termina em `-en`). Se não houver artigos, a secção não aparece.
+- **Artigos publicados** / **Published articles**: os 10 artigos mais recentes dos autores ligados a este perfil (`author_ids`), do mais novo para o mais antigo. Cada título liga ao site público (`/article/<slug>`, ou `/en/article/<slug>` quando o slug termina em `-en`). Se não houver artigos, a secção não aparece.
 - Código QR só quando o visitante tem sessão iniciada e o papel `senior_adviser` (ou é administrador). O HTML anónimo não traz a imagem. O browser pede `GET /wp-json/aigov/v1/senior-advisers/<slug>/qr` com o nonce de sessão. Sem sessão a rota responde 401. A variante com sessão envia `Cache-Control: private, no-store` e `DONOTCACHEPAGE`, para uma cache de página não gravar o QR e o entregar a outra pessoa. O site público já não mostra este bloco.
+
+## Versão 4
+
+Os artigos do site estão no utilizador administrador (n.º 1), não no perfil de senior adviser. Em **Autores dos artigos**, para o Pedro, marcar o utilizador Pedro Martins (admin, n.º 1). O id do próprio consultor entra sempre. A lista JSON passa a incluir `author_ids` (inteiros, sem repetidos). A página e a landing pedem os artigos desses autores.
 
 ## Versão 3
 
@@ -88,7 +93,7 @@ Abra, num browser sem sessão de administrador:
 
 `https://platform.ai-gov.network/wp-json/aigov/v1/senior-advisers`
 
-A resposta é uma lista JSON. Cada pessoa tem: `id`, `slug`, `name`, `headline_pt`, `headline_en`, `bio_pt`, `bio_en`, `photo` (com `full` e `medium`, ou `null`), `linkedin`, `booking_url`, `featured`, `order`, `profile_url` e `vcard_url`. Não inclui email, telefone, login nem papéis. O cabeçalho `Cache-Control` pede cache pública de 5 minutos.
+A resposta é uma lista JSON. Cada pessoa tem: `id`, `slug`, `name`, `headline_pt`, `headline_en`, `bio_pt`, `bio_en`, `photo` (com `full` e `medium`, ou `null`), `linkedin`, `booking_url`, `featured`, `order`, `profile_url`, `vcard_url` e `author_ids` (inteiros, com o id do próprio consultor, sem repetidos). Não inclui email, telefone, login nem papéis. O cabeçalho `Cache-Control` pede cache pública de 5 minutos.
 
 `profile_url` é a página na plataforma (`/consultor/<slug>/`). Enquanto este campo não vier na resposta, a landing continua a mostrar o perfil em `/consultores/<slug>`, sem código QR e com a lista de artigos desse consultor. Quando vem, essa morada redirecciona para a plataforma e o QR (só para quem tem sessão de senior adviser) aponta para ela.
 
