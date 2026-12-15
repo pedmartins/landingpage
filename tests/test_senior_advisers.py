@@ -458,3 +458,79 @@ def test_article_author_links_to_the_matching_profile(monkeypatch):
         assert "Revista" in other
     finally:
         _restore(previous)
+
+
+def _css_rules(css, selector):
+    """Declarações de todas as regras que incluem exactamente `selector`."""
+    found = []
+    for chunk in css.split("}"):
+        head, _, body = chunk.partition("{")
+        if not body:
+            continue
+        names = [name.strip() for name in head.split(",")]
+        if selector in names:
+            found.append(body)
+    if not found:
+        raise AssertionError(f"regra em falta: {selector}")
+    return "\n".join(found)
+
+
+def test_adviser_avatars_are_navy_circles_and_the_qr_stays_square():
+    card = open(os.path.join(ROOT, "static", "adviser-card.css"), encoding="utf-8").read()
+    strip = open(os.path.join(ROOT, "static", "adviser-strip.css"), encoding="utf-8").read()
+    article = open(os.path.join(ROOT, "templates", "article.html"), encoding="utf-8").read()
+    navy = "#0B3D5C"
+
+    photos = (
+        (card, ".adviser-card-photo"),
+        (card, ".booking-adviser img"),
+        (card, ".adviser-portrait"),
+        (card, ".adviser-index img"),
+        (strip, ".adv-photo"),
+    )
+    initials = (
+        (card, ".adviser-card-initials"),
+        (card, ".booking-adviser .booking-adviser-initials"),
+        (card, ".adviser-portrait-initials"),
+        (card, ".adviser-index .adviser-card-initials"),
+        (strip, ".adv-initials"),
+        (article, ".author-avatar"),
+    )
+
+    for source, selector in photos:
+        body = _css_rules(source, selector)
+        assert f"background: {navy}" in body, selector
+        assert "object-fit: cover" in body, selector
+        assert "object-position: center top" in body, selector
+        assert "border-radius: 50%" in body, selector
+        assert "border: 0" in body, selector
+        if selector == ".adviser-index img":
+            assert "flex: 0 0 auto" in body, selector
+        assert "var(--teal" not in body, selector
+        assert "#fff" not in body, selector
+        assert "var(--cream" not in body, selector
+
+    for source, selector in initials:
+        body = _css_rules(source, selector)
+        assert f"background: {navy}" in body, selector
+        assert "border: 0" in body, selector
+        assert "var(--teal" not in body, selector
+    # O raio do círculo da faixa de marcação está na regra partilhada, sem o prefixo.
+    assert "border-radius: 50%" in _css_rules(card, ".booking-adviser-initials")
+    for source, selector in initials:
+        if selector == ".booking-adviser .booking-adviser-initials":
+            continue
+        assert "border-radius: 50%" in _css_rules(source, selector), selector
+
+    author_photo = _css_rules(article, "img.author-avatar")
+    assert "object-fit: cover" in author_photo
+    assert "object-position: center top" in author_photo
+    author = _css_rules(article, ".author-avatar")
+    assert f"background: {navy}" in author
+    assert "border-radius: 50%" in author
+    assert "border: 0" in author
+
+    qr = _css_rules(card, ".adviser-qr img")
+    assert "border-radius" not in qr
+    assert "background: #fff" in qr
+    assert navy not in qr

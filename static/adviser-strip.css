@@ -84,15 +84,20 @@
 
 .adv-photo {
   object-fit: cover;
+  object-position: center top;
   display: block;
-  background: var(--cream, #f5f3ee);
+  background: #0B3D5C;
+  border: 0;
+  overflow: hidden;
 }
 
 .adv-initials {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--teal, #1a9e8a);
+  background: #0B3D5C;
+  border: 0;
+  overflow: hidden;
   color: #fff;
   font-family: 'Barlow Condensed', sans-serif;
   font-weight: 700;
