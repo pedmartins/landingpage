@@ -1,0 +1,53 @@
+{# Painel de consultores entre o cabeçalho e o conteúdo.
+   Empurra a página (altura animada); não flutua por cima. #}
+{% set _en = (nav_lang == 'en') if nav_lang is defined else ((lang == 'en') if lang is defined else ((not pt) if pt is defined else false)) %}
+{% set _advisers = senior_advisers if (senior_advisers is defined and senior_advisers) else ([featured_adviser] if (featured_adviser is defined and featured_adviser) else []) %}
+<link rel="stylesheet" href="/static/adviser-strip.css?v={{ asset_version('adviser-strip.css') }}">
+<div id="adviser-strip" class="adviser-strip" data-lang="{{ 'en' if _en else 'pt' }}" role="region" aria-label="{{ 'Senior advisers' if _en else 'Consultores' }}" aria-hidden="true" inert>
+  <div class="adviser-strip-inner">
+    <div class="adv-carousel" aria-roledescription="carousel" aria-label="{{ 'Advisers' if _en else 'Consultores' }}">
+      <div class="adv-row">
+        <button type="button" class="adv-nav adv-prev" hidden aria-label="{{ 'Previous advisers' if _en else 'Consultores anteriores' }}">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="adv-viewport">
+          <ul class="adv-track">
+            {% for adviser in _advisers %}
+            {% set _profile = ('/en/advisers/' if _en else '/consultores/') ~ adviser.slug %}
+            {% set _book = ('/en/book?consultor=' if _en else '/book?consultor=') ~ adviser.slug %}
+            {% set _headline = adviser.headline_en if _en else adviser.headline_pt %}
+            {% set _photo = adviser.photo_medium or adviser.photo_full %}
+            <li class="adv-card{% if adviser.featured %} is-featured{% endif %}" data-slug="{{ adviser.slug }}">
+              <div class="adv-card-top">
+                {% if _photo %}
+                <img class="adv-photo" src="{{ _photo }}" alt="">
+                {% else %}
+                <span class="adv-initials" aria-hidden="true">{{ adviser.initials }}</span>
+                {% endif %}
+                <div class="adv-id">
+                  <p class="adv-name">{{ adviser.name }}</p>
+                  {% if _headline %}<p class="adv-headline">{{ _headline }}</p>{% endif %}
+                </div>
+                {% if adviser.linkedin %}
+                <a class="adv-linkedin" href="{{ adviser.linkedin }}" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn, {{ adviser.name }}">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M4.98 3.5C4.98 4.88 3.88 6 2.5 6S0 4.88 0 3.5 1.12 1 2.5 1 4.98 2.12 4.98 3.5zM.5 8.5h4V24h-4V8.5zM8.5 8.5h3.84v2.12h.05c.53-1.01 1.84-2.12 3.79-2.12 4.06 0 4.81 2.67 4.81 6.14V24h-4v-7.71c0-1.84-.03-4.2-2.56-4.2-2.56 0-2.95 2-2.95 4.06V24h-4V8.5z"/></svg>
+                </a>
+                {% endif %}
+              </div>
+              <div class="adv-actions">
+                <a class="adv-profile" href="{{ _profile }}">{{ 'View profile' if _en else 'Ver perfil' }}</a>
+                <a class="adv-book" href="{{ _book }}">{{ 'Book' if _en else 'Agendar' }}</a>
+              </div>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        <button type="button" class="adv-nav adv-next" hidden aria-label="{{ 'Next advisers' if _en else 'Consultores seguintes' }}">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="adv-dots" hidden></div>
+    </div>
+  </div>
+</div>
+<script src="/static/adviser-strip.js?v={{ asset_version('adviser-strip.js') }}" defer></script>

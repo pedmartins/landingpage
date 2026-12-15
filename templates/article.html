@@ -369,6 +369,7 @@
       <li><a href="{{ '/framework' if lang == 'pt' else '/en/framework' }}">{{ 'Framework' }}</a></li>
       {% if lang == 'pt' %}<li><a href="/observatorio">Observatório</a></li>{% endif %}
       <li><a href="{{ '/publicacoes' if lang == 'pt' else '/en/publicacoes' }}">{{ 'Publicações' if lang == 'pt' else 'Publications' }}</a></li>
+      {% include '_nav_book.html' %}
       <li>
         <div class="lang-switch">
           <a href="/article/{{ article.slug }}" class="{{ 'current' if lang == 'pt' else '' }}">PT</a>

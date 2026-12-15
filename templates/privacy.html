@@ -184,6 +184,7 @@
       {% if lang != 'en' %}<li><a href="/observatorio">Observatório</a></li>{% endif %}
       <li><a href="{{ '/en/publicacoes' if lang == 'en' else '/publicacoes' }}">{{ 'Publications' if lang == 'en' else 'Publicações' }}</a></li>
       <li><a href="mailto:info@ai-gov.network">{{ 'Contact' if lang == 'en' else 'Contacto' }}</a></li>
+      {% include '_nav_book.html' %}
       {% if lang == 'en' %}
       <li><a href="/politica-de-privacidade">PT</a></li>
       {% else %}

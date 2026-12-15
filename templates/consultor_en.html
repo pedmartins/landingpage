@@ -27,7 +27,7 @@
     <ul class="nav-links" id="site-nav-links">
       <li><a href="/en/framework">Framework</a></li>
       <li><a href="/en/advisers" class="active" aria-current="page">Advisers</a></li>
-      <li><a href="/en/book">Book</a></li>
+      {% with nav_lang='en' %}{% include '_nav_book.html' %}{% endwith %}
       <li><a href="{{ adviser.other_path }}">PT</a></li>
     </ul>
   </nav>
