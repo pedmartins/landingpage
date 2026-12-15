@@ -1,6 +1,24 @@
 # Snippet Senior Advisers
 
-O site lê os perfis em `https://platform.ai-gov.network/wp-json/aigov/v1/senior-advisers`. Enquanto essa rota não existir, ou não devolver ninguém, a landing page mostra só o Pedro Martins. Depois de activar este snippet e preencher pelo menos um utilizador, a lista do WordPress passa a ser a fonte.
+O site público lê os perfis em `https://platform.ai-gov.network/wp-json/aigov/v1/senior-advisers`. Enquanto essa rota não existir, ou não devolver ninguém, a landing page mostra só o Pedro Martins. Depois de activar este snippet e preencher pelo menos um utilizador, a lista do WordPress passa a ser a fonte.
+
+A página que o consultor partilha com os clientes fica na plataforma, não no site público:
+
+`https://platform.ai-gov.network/consultor/<slug>/`
+
+Em inglês: `https://platform.ai-gov.network/en/consultor/<slug>/` (o mesmo efeito com `?lang=en`).
+
+## Actualizar para a versão 2
+
+1. No WordPress, abra **Snippets** e edite o snippet **Senior Advisers** (ou crie-o, se ainda não existir).
+2. Substitua o PHP pelo conteúdo actual de `senior-advisers.php`. Não acrescente `<?php`.
+3. **Run snippet everywhere** (em todo o lado). Grave e deixe activo.
+4. Abra `https://platform.ai-gov.network/consultor/pedro-martins/` (use o slug real).
+5. Se essa morada der 404, vá a **Definições → Ligações permanentes** e carregue em **Guardar**. Não é preciso mudar a estrutura. Isto regrava as regras de URL. O snippet também tenta fazê-lo uma vez, quando a versão muda.
+
+Cada senior adviser edita a própria página em **Utilizadores → Perfil** (ou **Utilizadores → Editar**, no caso de um administrador). No fim do formulário está a secção **Senior Adviser**, com o link **Ver o meu perfil público**.
+
+Só uma conta que possa promover utilizadores (`promote_users`, em geral um administrador) marca o papel **Senior Adviser**, o destaque e a ordem. O consultor edita fotografia, títulos, biografias, LinkedIn, marcação Zoho, slug, email e telefone de contacto.
 
 ## Colar no Code Snippets
 
@@ -9,7 +27,7 @@ O site lê os perfis em `https://platform.ai-gov.network/wp-json/aigov/v1/senior
 3. Nome: `Senior Advisers`.
 4. Tipo: PHP.
 5. Copie o conteúdo de `senior-advisers.php` para o editor. Não acrescente `<?php`: o plugin já executa o snippet como PHP.
-6. Em **Run snippet**, escolha **Run snippet everywhere** (em todo o lado). Não use "apenas no admin": a rota pública `/wp-json/aigov/v1/senior-advisers` tem de responder no site.
+6. Em **Run snippet**, escolha **Run snippet everywhere** (em todo o lado). Não use "apenas no admin": a rota pública e a página `/consultor/` têm de responder no site.
 7. Grave e active o snippet.
 
 Na primeira visita, o snippet cria o papel **Senior Adviser** (`senior_adviser`) com a capacidade `read`, se ainda não existir. O `add_role` só corre quando o papel falta.
@@ -31,7 +49,7 @@ Para tirar só este papel: `$user->remove_role('senior_adviser');`.
 
 ## Campos
 
-Abra **Utilizadores → Editar** (ou o próprio perfil). A secção **Senior Adviser** aparece a quem pode editar aquele utilizador, incluindo o próprio.
+Abra **Utilizadores → Perfil** (o próprio) ou **Utilizadores → Editar**. A secção **Senior Adviser** aparece a quem pode editar aquele utilizador, incluindo o próprio.
 
 | Campo | O que escrever |
 | --- | --- |
@@ -39,12 +57,23 @@ Abra **Utilizadores → Editar** (ou o próprio perfil). A secção **Senior Adv
 | Título (pt-PT) e (EN) | Uma linha. Exemplo: `Senior Adviser, AI Governance & Strategy`. |
 | Biografia (pt-PT) e (EN) | Texto do perfil. HTML simples é limpo com `wp_kses_post`. |
 | LinkedIn | URL completo do perfil. |
-| Marcação | URL da página ou do embed do Zoho Bookings desse consultor. |
-| Slug público | Minúsculas e hífenes, sem espaços. Para o Pedro Martins use `pedro-martins`, para o URL `/consultores/pedro-martins` se manter. Se gravar o campo vazio, o slug anterior não é apagado. |
-| Destaque | A caixa marca o perfil que aparece no logótipo do site. Se ninguém estiver em destaque, o site usa `pedro-martins`. |
-| Ordem | Inteiro. A lista ordena por este número e, em empate, pelo nome. `0` vem primeiro. |
+| Marcação | URL da página ou do embed do Zoho Bookings desse consultor. O botão **Agendar sessão** da página pública aponta para `https://www.ai-gov.network/book?consultor=<slug>`. |
+| Email de contacto | Opcional. Entra só no vCard. Vazio = omitido. Não sai na lista JSON nem na página. |
+| Telefone de contacto | Opcional. O mesmo critério do email. |
+| Slug público | Minúsculas e hífenes, sem espaços. Para o Pedro Martins use `pedro-martins`. Se gravar o campo vazio, o slug anterior não é apagado. |
+| Destaque | Só para quem promove utilizadores. Realça o cartão no carrossel de Agendar. Se ninguém estiver em destaque, o site usa `pedro-martins`. |
+| Ordem | Só para quem promove utilizadores. Inteiro. A lista ordena por este número e, em empate, pelo nome. `0` vem primeiro. |
 
 Grave o perfil no fim da página.
+
+## O que a página pública mostra
+
+- Fotografia, nome, título, biografia e LinkedIn.
+- Botão **Agendar sessão** / **Book a session** para o site público.
+- Botão **Guardar contacto** / **Save contact**, que descarrega um vCard 3.0 (`.vcf`). Quem tem sessão de senior adviser também o vê.
+- Código QR só quando o visitante tem sessão iniciada e o papel `senior_adviser` (ou é administrador). O HTML anónimo não traz a imagem. O browser pede `GET /wp-json/aigov/v1/senior-advisers/<slug>/qr` com o nonce de sessão. Sem sessão a rota responde 401. A variante com sessão envia `Cache-Control: private, no-store` e `DONOTCACHEPAGE`, para uma cache de página não gravar o QR e o entregar a outra pessoa.
+
+O vCard sai de `GET /wp-json/aigov/v1/senior-advisers/<slug>/vcard` com `Content-Type: text/vcard; charset=utf-8` e `Content-Disposition: attachment; filename=<slug>.vcf`. Traz nome, título, organização AI-GOV, URL da página, LinkedIn, fotografia, nota com o link de marcação e, se estiverem preenchidos, email e telefone. As linhas usam CRLF, escapam vírgulas e ponto e vírgula, e partem-se aos 75 octetos.
 
 ## Confirmar
 
@@ -52,6 +81,8 @@ Abra, num browser sem sessão de administrador:
 
 `https://platform.ai-gov.network/wp-json/aigov/v1/senior-advisers`
 
-A resposta é uma lista JSON. Cada pessoa tem só: `id`, `slug`, `name`, `headline_pt`, `headline_en`, `bio_pt`, `bio_en`, `photo` (com `full` e `medium`, ou `null`), `linkedin`, `booking_url`, `featured`, `order`. Não inclui email, login nem papéis. O cabeçalho `Cache-Control` pede cache pública de 5 minutos.
+A resposta é uma lista JSON. Cada pessoa tem: `id`, `slug`, `name`, `headline_pt`, `headline_en`, `bio_pt`, `bio_en`, `photo` (com `full` e `medium`, ou `null`), `linkedin`, `booking_url`, `featured`, `order`, `profile_url` e `vcard_url`. Não inclui email, telefone, login nem papéis. O cabeçalho `Cache-Control` pede cache pública de 5 minutos.
+
+`profile_url` é a página na plataforma (`/consultor/<slug>/`). Enquanto este campo não vier na resposta, a landing continua a mostrar o perfil antigo em `/consultores/<slug>`. Quando vem, essa morada redirecciona para a plataforma e o QR do site público passa a apontar para ela.
 
 Se a lista vier vazia, confirme que a caixa **Senior Adviser** está marcada e o snippet está activo em todo o lado.

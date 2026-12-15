@@ -12,7 +12,7 @@ import html as html_lib
 import requests
 from markupsafe import Markup, escape
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from flask import Flask, render_template, request, abort, jsonify, Response, send_from_directory, redirect
 from flask_compress import Compress
 from werkzeug.security import safe_join
@@ -628,6 +628,8 @@ def _normalize_adviser(raw):
         "initials": _initials(name),
         "linkedin": _http_url(raw.get("linkedin")),
         "booking_url": _http_url(raw.get("booking_url")),
+        "profile_url": _http_url(raw.get("profile_url")),
+        "vcard_url": _http_url(raw.get("vcard_url")),
         "featured": featured,
         "order": order,
     }
@@ -737,15 +739,69 @@ def adviser_by_slug(slug):
     return None
 
 
+def _with_query(url, extra):
+    """Acrescenta ou substitui parâmetros, sem partir o resto do URL."""
+    parts = urlsplit(url)
+    replace = {key for key, _value in extra}
+    query = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
+             if key not in replace]
+    query.extend(extra)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
+def _profile_url_is_en(url):
+    parts = urlsplit(url)
+    segments = [part for part in parts.path.split("/") if part]
+    if segments and segments[0] == "en":
+        return True
+    return any(key == "lang" and value == "en" for key, value in parse_qsl(parts.query))
+
+
+def _external_profile_url(value):
+    """URL da página na plataforma. Ignora um URL que volte à landing."""
+    url = _http_url(value)
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    host = parts.netloc.lower().split("@")[-1].split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    path = "/" + "/".join(part for part in parts.path.split("/") if part)
+    if host == "ai-gov.network" and (
+        path == "/consultores"
+        or path.startswith("/consultores/")
+        or path == "/en/advisers"
+        or path.startswith("/en/advisers/")
+    ):
+        return ""
+    return url
+
+
+def adviser_profile_href(adviser, lang):
+    """Página do consultor: a da plataforma, ou a landing enquanto o campo falta."""
+    slug = (adviser or {}).get("slug") or ""
+    landing = f"/en/advisers/{slug}" if lang == "en" else f"/consultores/{slug}"
+    external = _external_profile_url((adviser or {}).get("profile_url"))
+    if not external:
+        return landing
+    if lang != "en" or _profile_url_is_en(external):
+        return external
+    return _with_query(external, (("lang", "en"),))
+
+
 def adviser_qr_target(slug, lang):
-    path = f"/en/advisers/{slug}" if lang == "en" else f"/consultores/{slug}"
-    query = urlencode([
+    query = [
         ("utm_source", "qr"),
         ("utm_medium", "offline"),
         ("utm_campaign", "cartao-digital"),
         ("utm_content", slug),
-    ])
-    return f"{CANONICAL_ORIGIN}{path}?{query}"
+    ]
+    adviser = adviser_by_slug(slug)
+    external = _external_profile_url((adviser or {}).get("profile_url"))
+    if adviser and external:
+        return _with_query(adviser_profile_href(adviser, lang), query)
+    path = f"/en/advisers/{slug}" if lang == "en" else f"/consultores/{slug}"
+    return f"{CANONICAL_ORIGIN}{path}?{urlencode(query)}"
 
 
 def present_adviser(adviser, lang):
@@ -798,7 +854,7 @@ def present_adviser(adviser, lang):
         "book_path": ("/en/book?consultor=" if en else "/book?consultor=") + slug,
         "qr_png": profile_path + "/qr.png",
         "qr_svg": profile_path + "/qr.svg",
-        "index_path": "/en/advisers" if en else "/consultores",
+        "index_path": "/en?consultores=1" if en else "/?consultores=1",
         "title": f"{adviser['name']}, {headline} | AI Governance Network",
         "description": description,
         "jsonld": Markup(jsonld),
@@ -840,6 +896,7 @@ def inject_author():
         "wp_author": get_wp_author(),
         "featured_adviser": featured,
         "senior_advisers": advisers,
+        "adviser_profile_href": adviser_profile_href,
     }
 
 
@@ -1096,6 +1153,7 @@ def _render_article(slug, lang):
     matched = match_adviser(author, get_senior_advisers())
     if matched and author.get("name"):
         author["adviser_slug"] = matched["slug"]
+        author["profile_href"] = adviser_profile_href(matched, lang)
         author["photo"] = matched.get("photo_medium") or matched.get("photo_full") or ""
         author["initials"] = matched.get("initials") or ""
         art["author"] = author
@@ -1144,28 +1202,33 @@ def book_en():
     return render_template("book_en.html", zoho_url=zoho_url, booking_adviser=adviser)
 
 
-def _render_adviser_index(lang):
-    advisers = [present_adviser(item, lang) for item in get_senior_advisers()]
-    template = "consultores_en.html" if lang == "en" else "consultores.html"
-    return render_template(template, advisers=advisers, lang=lang)
+def _adviser_strip_home(lang):
+    """A listagem antiga abre o carrossel na homepage."""
+    base = "/en" if lang == "en" else "/"
+    query = [(key, value) for key, value in request.args.items(multi=True)
+             if key not in ("consultores", "lang")]
+    query.append(("consultores", "1"))
+    return redirect(f"{base}?{urlencode(query)}", code=301)
 
 
 def _render_adviser_profile(slug, lang):
     adviser = adviser_by_slug(slug)
     if adviser is None:
         abort(404)
+    if _external_profile_url(adviser.get("profile_url")):
+        return redirect(adviser_profile_href(adviser, lang), code=301)
     template = "consultor_en.html" if lang == "en" else "consultor.html"
     return render_template(template, adviser=present_adviser(adviser, lang), lang=lang)
 
 
 @app.route("/consultores")
 def consultores():
-    return _render_adviser_index("pt")
+    return _adviser_strip_home("pt")
 
 
 @app.route("/en/advisers")
 def advisers_en():
-    return _render_adviser_index("en")
+    return _adviser_strip_home("en")
 
 
 @app.route("/consultores/<slug>")
@@ -1650,7 +1713,8 @@ def sitemap():
     Só URLs https://www, sem ?lang. Resiliente se o WordPress falhar.
     """
     static_lastmod = "2026-12-07"
-    pairs = list(_LANG_PAIRS) + [("/lab", None)]
+    pairs = [(pt, en) for pt, en in list(_LANG_PAIRS) + [("/lab", None)]
+             if pt != "/consultores"]
     entries = []
     for pt, en in pairs:
         entries.append((pt, static_lastmod, pt, en))
@@ -1689,6 +1753,8 @@ def sitemap():
 
     try:
         for adviser in get_senior_advisers():
+            if _external_profile_url(adviser.get("profile_url")):
+                continue
             pt = f"/consultores/{adviser['slug']}"
             en = f"/en/advisers/{adviser['slug']}"
             entries.append((pt, "2026-12-14", pt, en))

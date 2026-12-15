@@ -36,6 +36,10 @@
     return node.closest("[data-adviser-strip]");
   }
 
+  function isToggle(trigger) {
+    return !!(trigger && trigger.getAttribute("data-adviser-strip") === "toggle");
+  }
+
   function cards() {
     return Array.prototype.slice.call(track.querySelectorAll(".adv-card"));
   }
@@ -256,12 +260,12 @@
 
   triggers().forEach(function (trigger) {
     trigger.addEventListener("mouseenter", function () {
-      if (!finePointer()) return;
+      if (!finePointer() || isToggle(trigger)) return;
       cancelClose();
       setOpen(true, trigger);
     });
     trigger.addEventListener("mouseleave", function (event) {
-      if (!finePointer()) return;
+      if (!finePointer() || isToggle(trigger)) return;
       if (pointerStillInside(event.relatedTarget)) return;
       scheduleClose();
     });
@@ -282,6 +286,7 @@
   document.addEventListener("focusin", function (event) {
     if (lockFocus) return;
     var trigger = matchTrigger(event.target);
+    if (trigger && isToggle(trigger)) return;
     if (trigger || strip.contains(event.target)) {
       cancelClose();
       setOpen(true, trigger || lastTrigger);
@@ -305,6 +310,15 @@
 
   document.addEventListener("click", function (event) {
     var trigger = matchTrigger(event.target);
+    if (trigger && isToggle(trigger)) {
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClose = true;
+      closeMobileNav();
+      setOpen(!open, trigger);
+      window.setTimeout(function () { suppressClose = false; }, 400);
+      return;
+    }
     if (trigger && !finePointer()) {
       if (!touchWasOpen) {
         event.preventDefault();
@@ -400,6 +414,26 @@
     observer.observe(inner);
   }
 
+  function requestedOpen() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      if (params.get("consultores") === "1") return true;
+    } catch (e) {}
+    var hash = (window.location.hash || "").replace(/^#/, "");
+    return hash === "consultores" || hash === "advisers";
+  }
+
+  function openFromRequest() {
+    if (!requestedOpen()) return;
+    setOpen(true, triggers()[0] || null);
+    layout(false);
+    measureOpenHeight();
+  }
+
   syncNavHeight();
-  window.addEventListener("load", syncNavHeight);
+  window.addEventListener("load", function () {
+    syncNavHeight();
+    openFromRequest();
+  });
+  openFromRequest();
 })();

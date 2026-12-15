@@ -22,8 +22,6 @@ PAGES = [
     ("/en/publicacoes", "Book", "/en/book", "View profile"),
     ("/book", "Agendar", "/book", "Ver perfil"),
     ("/en/book", "Book", "/en/book", "View profile"),
-    ("/consultores", "Agendar", "/book", "Ver perfil"),
-    ("/en/advisers", "Book", "/en/book", "View profile"),
     ("/politica-de-privacidade", "Agendar", "/book", "Ver perfil"),
     ("/en/privacy-policy", "Book", "/en/book", "View profile"),
     ("/termos", "Agendar", "/book", "Ver perfil"),
@@ -132,7 +130,10 @@ def test_every_header_has_the_strip_and_the_booking_trigger():
         assert 'class="header-cta"' in html, path
         assert "adviser-strip.css?v=" in html, path
         assert "adviser-strip.js?v=" in html, path
-        assert 'aria-controls="nav-adviser-card"' in html, path
+        assert 'data-adviser-strip="toggle"' in html, path
+        assert 'aria-controls="adviser-strip"' in html, path
+        assert 'id="nav-adviser-card"' not in html, path
+        assert "adviser-card.js" not in html, path
         # O painel fica no fluxo, por cima da margem que antes era da missão.
         assert 'class="page-mission"' in html, path
         assert 'id="adviser-strip"' in html.split('class="page-mission"', 1)[0]
@@ -164,8 +165,32 @@ def test_cards_follow_order_language_and_featured_flag(monkeypatch):
         assert 'href="https://www.linkedin.com/in/ana"' in pt_strip
         assert 'aria-label="LinkedIn, Ana Costa"' in pt_strip
         assert "hidden" in pt_strip  # setas só quando o JS mede overflow
-        # O cartão do logótipo mantém-se.
-        assert 'id="nav-adviser-card"' in pt
+        assert 'id="nav-adviser-card"' not in pt
+        assert 'data-adviser-strip="toggle"' in pt
+    finally:
+        _restore(previous)
+
+
+def test_profile_url_replaces_the_landing_link(monkeypatch):
+    ana = _ana()
+    ana["profile_url"] = "https://platform.ai-gov.network/consultor/ana-costa/"
+    ana["vcard_url"] = "https://platform.ai-gov.network/wp-json/aigov/v1/senior-advisers/ana-costa/vcard"
+    zoe = _zoe()
+    previous = _use(monkeypatch, [ana, zoe])
+    try:
+        client = site.app.test_client()
+        pt = client.get("/").get_data(as_text=True)
+        en = client.get("/en").get_data(as_text=True)
+        pt_strip = _strip(pt)
+        en_strip = _strip(en)
+        assert 'href="https://platform.ai-gov.network/consultor/ana-costa/"' in pt_strip
+        assert 'href="https://platform.ai-gov.network/consultor/ana-costa/?lang=en"' in en_strip
+        assert 'href="/consultores/zoe-nunes"' in pt_strip
+        assert 'href="/en/advisers/zoe-nunes"' in en_strip
+        advisers = {item["slug"]: item for item in site.get_senior_advisers()}
+        assert advisers["ana-costa"]["profile_url"].endswith("/consultor/ana-costa/")
+        assert advisers["ana-costa"]["vcard_url"].endswith("/ana-costa/vcard")
+        assert advisers["zoe-nunes"]["profile_url"] == ""
     finally:
         _restore(previous)
 
@@ -187,6 +212,14 @@ def test_endpoint_failure_still_renders_the_fallback(monkeypatch):
         assert "Ver perfil" in html
         assert 'href="/book?consultor=pedro-martins"' in html
         assert "PM" in html
+        profile = site.app.test_client().get("/consultores/pedro-martins")
+        assert profile.status_code == 200
+        listing = site.app.test_client().get("/consultores")
+        assert listing.status_code == 301
+        assert listing.headers["Location"] == "/?consultores=1"
+        assert site.adviser_qr_target("pedro-martins", "pt").startswith(
+            "https://www.ai-gov.network/consultores/pedro-martins?"
+        )
         en = site.app.test_client().get("/en/book")
         assert en.status_code == 200
         assert 'data-slug="pedro-martins"' in en.get_data(as_text=True)
@@ -254,5 +287,8 @@ def test_strip_styles_and_script_match_the_framework_carousel():
     assert "aria-expanded" in js
     assert "CLOSE_DELAY" in js
     assert "preventDefault" in js
+    assert '=== "toggle"' in js
+    assert 'params.get("consultores")' in js
+    assert 'hash === "consultores"' in js
     assert "margin: 0;" in mission or "margin: 0" in mission
     assert "margin-top: 5.1rem" not in mission
