@@ -5,19 +5,12 @@
 <style>
   a.nav-logo,
   button.nav-logo {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 10px;
     max-width: 100%;
     text-decoration: none;
-  }
-  button.nav-logo {
-    position: relative;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    cursor: pointer;
     font-family: 'Barlow Condensed', sans-serif;
     font-weight: 700;
     font-size: 0.82rem;
@@ -28,6 +21,7 @@
   }
   a.nav-logo:hover,
   button.nav-logo:hover { text-decoration: none; color: var(--teal, #1a9e8a); }
+  a.nav-logo:focus-visible,
   button.nav-logo:focus-visible {
     outline: 2px solid var(--teal, #1a9e8a);
     outline-offset: 3px;

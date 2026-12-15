@@ -1,0 +1,13 @@
+{% if articles %}
+<section class="adviser-articles" aria-labelledby="adviser-articles-title">
+  <h2 id="adviser-articles-title">{{ 'Published articles' if lang == 'en' else 'Artigos publicados' }}</h2>
+  <ul>
+    {% for item in articles %}
+    <li>
+      <time datetime="{{ item.date }}">{{ item.date }}</time>
+      <a href="{{ item.href }}">{{ item.title }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}

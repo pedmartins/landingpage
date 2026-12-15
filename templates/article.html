@@ -304,7 +304,8 @@
     }
     .author-avatar {
       width: 48px; height: 48px; border-radius: 50%;
-      background: var(--teal); color: #fff;
+      background: #0B3D5C; color: #fff;
+      border: 0; overflow: hidden;
       font-family: 'Barlow Condensed', sans-serif;
       font-weight: 700; font-size: 0.95rem;
       display: flex; align-items: center; justify-content: center;
@@ -317,7 +318,7 @@
       text-decoration: none; margin: 0;
     }
     .author-info strong a.author-name:hover { color: var(--teal); text-decoration: none; }
-    img.author-avatar { object-fit: cover; display: block; }
+    img.author-avatar { object-fit: cover; object-position: center top; display: block; }
     .author-info span   { color: var(--muted); font-size: 0.82rem; font-weight: 300; display: block; }
     .author-info a {
       color: var(--teal); font-size: 0.78rem; text-decoration: none;

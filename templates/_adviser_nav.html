@@ -1,11 +1,13 @@
 {# Marca e nome do senior adviser em destaque.
-   O nome abre o mesmo carrossel de Agendar. Não navega.
+   Em qualquer página que não seja a homepage, o nome é um link para o início
+   no mesmo idioma. Na homepage o clique abre o carrossel (o JS intercepta).
    Idioma: nav_lang='en', ou lang / pt já presentes no template. #}
 {% set _adv_en = (nav_lang == 'en') if nav_lang is defined else ((lang == 'en') if lang is defined else ((not pt) if pt is defined else false)) %}
 {% set _adv = featured_adviser %}
+{% set _home = '/en' if _adv_en else '/' %}
 <link rel="stylesheet" href="/static/adviser-card.css?v={{ asset_version('adviser-card.css') }}">
 <div class="nav-adviser">
-  <button type="button" class="nav-logo" data-adviser-strip="toggle" aria-expanded="false" aria-controls="adviser-strip">
+  <a href="{{ _home }}" class="nav-logo" data-adviser-strip="toggle" aria-expanded="false" aria-controls="adviser-strip">
     {% include '_nav_mark.html' %}{{ _adv.name }}<span class="nav-adviser-hint">{{ ', show advisers' if _adv_en else ', mostrar consultores' }}</span>
-  </button>
+  </a>
 </div>

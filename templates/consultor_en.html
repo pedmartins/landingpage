@@ -55,19 +55,7 @@
     <p class="adviser-bio">{{ paragraph }}</p>
     {% endfor %}
     <p><a class="adviser-text-link" href="{{ adviser.index_path }}">All advisers</a></p>
-    <section class="adviser-qr" aria-labelledby="adviser-qr-title">
-      <h2 id="adviser-qr-title">Digital card</h2>
-      <img src="{{ adviser.qr_png }}" width="168" height="168" alt="QR code for {{ adviser.name }}'s profile">
-      <div class="adviser-qr-actions">
-        <a href="{{ adviser.qr_png }}" download>Download QR (PNG)</a>
-        <a href="{{ adviser.qr_svg }}" download>Download QR (SVG)</a>
-      </div>
-      <div class="adviser-share">
-        <label for="adviser-share-url">Profile link</label>
-        <input id="adviser-share-url" readonly value="{{ adviser.share_url }}">
-        <button type="button" data-copy="{{ adviser.share_url }}" data-copied="Copied">Copy</button>
-      </div>
-    </section>
+    {% include '_adviser_articles.html' %}
   </main>
   {% with footer_lang='en' %}{% include '_legal_footer.html' %}{% endwith %}
 </body>

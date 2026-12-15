@@ -1,6 +1,6 @@
 /**
  * Senior Advisers — AI Governance Network
- * Versão 2 (2026-12-15).
+ * Versão 3 (2026-12-15).
  *
  * Colar no plugin Code Snippets (PHP, correr em todo o lado).
  * Não incluir a tag <?php: o plugin já trata o snippet como PHP.
@@ -16,6 +16,9 @@
  * - QR do cartão digital só com sessão de senior adviser (ou administrador),
  *   pedido pelo browser para o HTML anónimo nunca o incluir
  *
+ * Versão 3 acrescenta os 10 artigos mais recentes do consultor (ligados
+ * ao site público) e a miniatura quadrada aigov_adviser_square (600×600).
+ *
  * Cache do QR: o HTML público não contém a imagem. Quem tem sessão recebe
  * Cache-Control: private, no-store e um script que pede
  * GET /wp-json/aigov/v1/senior-advisers/<slug>/qr com o nonce wp_rest.
@@ -30,13 +33,18 @@ if (!defined('ABSPATH')) {
 }
 
 if (!defined('AIGOV_ADVISERS_VERSION')) {
-    define('AIGOV_ADVISERS_VERSION', '2');
+    define('AIGOV_ADVISERS_VERSION', '3');
 }
 
 add_action('init', function () {
     if (!get_role('senior_adviser')) {
         add_role('senior_adviser', 'Senior Adviser', array('read' => true));
     }
+});
+
+add_action('after_setup_theme', function () {
+    // Adviser photos square 1:1 600x600 hard crop; circle drawn by the landing with bg #0B3D5C.
+    add_image_size('aigov_adviser_square', 600, 600, true);
 });
 
 /**
@@ -133,6 +141,7 @@ function aigov_profile_fields($user) {
                 <input type="text" class="regular-text" name="aigov_photo_id" id="aigov_photo_id" value="<?php echo esc_attr($photo); ?>">
                 <button type="button" class="button" id="aigov_photo_pick">Escolher da biblioteca</button>
                 <p class="description">ID do anexo na biblioteca multimédia, ou um URL https da fotografia.</p>
+                <p class="description"><strong>Formato da foto:</strong> quadrada 1:1, mínimo 600×600 px, PNG com fundo transparente (sRGB, idealmente abaixo de 200 KB), cabeça e ombros centrados, sem barras ou margens opacas nas laterais. É mostrada num círculo (border-radius 50%, object-fit: cover). O WordPress gera automaticamente uma versão 600×600 cortada ao centro. O círculo do site usa fundo #0B3D5C.</p>
             </td>
         </tr>
         <tr>
@@ -362,7 +371,10 @@ function aigov_public_photo($raw) {
         if (!$full) {
             return null;
         }
-        $medium = wp_get_attachment_image_url($id, 'medium');
+        $medium = wp_get_attachment_image_url($id, 'aigov_adviser_square');
+        if (!$medium) {
+            $medium = wp_get_attachment_image_url($id, 'medium');
+        }
         return array(
             'full' => esc_url_raw($full),
             'medium' => esc_url_raw($medium ? $medium : $full),
@@ -674,6 +686,50 @@ function aigov_maybe_flush_rewrites() {
 
 add_action('init', 'aigov_maybe_flush_rewrites', 99);
 
+function aigov_landing_article_url($slug) {
+    $slug = sanitize_title((string) $slug);
+    if ($slug === '') {
+        return '';
+    }
+    if (strlen($slug) > 3 && substr($slug, -3) === '-en') {
+        $base = substr($slug, 0, -3);
+        return 'https://www.ai-gov.network/en/article/' . rawurlencode($base);
+    }
+    return 'https://www.ai-gov.network/article/' . rawurlencode($slug);
+}
+
+function aigov_profile_articles($user_id) {
+    $user_id = (int) $user_id;
+    if ($user_id < 1) {
+        return array();
+    }
+    $query = new WP_Query(array(
+        'author' => $user_id,
+        'post_type' => 'post',
+        'post_status' => 'publish',
+        'orderby' => 'date',
+        'order' => 'DESC',
+        'posts_per_page' => 10,
+        'no_found_rows' => true,
+        'ignore_sticky_posts' => true,
+    ));
+    $items = array();
+    foreach ((array) $query->posts as $post) {
+        $url = aigov_landing_article_url($post->post_name);
+        $title = get_the_title($post);
+        if ($url === '' || $title === '') {
+            continue;
+        }
+        $items[] = array(
+            'title' => $title,
+            'date' => mysql2date('Y-m-d', $post->post_date),
+            'url' => $url,
+        );
+    }
+    wp_reset_postdata();
+    return $items;
+}
+
 function aigov_request_lang() {
     $lang = get_query_var('aigov_consultor_lang') === 'en' ? 'en' : 'pt';
     $query = isset($_GET['lang']) ? strtolower(sanitize_key(wp_unslash($_GET['lang']))) : '';
@@ -799,9 +855,16 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--teal);outline-offse
 main{max-width:44rem;margin:0 auto;padding:1.75rem 1.25rem 3rem;}
 .eyebrow{margin:0 0 .8rem;color:var(--teal);font-size:.75rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;}
 .hero{display:flex;flex-direction:column;gap:1rem;margin-bottom:1.25rem;}
-.photo,.initials{width:7.5rem;height:7.5rem;border-radius:50%;flex:0 0 auto;}
-.photo{object-fit:cover;background:#fff;display:block;}
-.initials{display:flex;align-items:center;justify-content:center;background:var(--teal);color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:2rem;letter-spacing:.04em;}
+.photo,.initials{width:7.5rem;height:7.5rem;border-radius:50%;flex:0 0 auto;background:#0B3D5C;border:0;overflow:hidden;object-fit:cover;object-position:center top;}
+.photo{display:block;}
+.initials{display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:2rem;letter-spacing:.04em;}
+.articles{margin-top:2rem;}
+.articles h2{margin:0 0 .75rem;font-family:'Barlow Condensed',sans-serif;font-size:1.45rem;letter-spacing:.04em;text-transform:uppercase;color:var(--navy);}
+.articles ul{list-style:none;margin:0;padding:0;}
+.articles li{display:flex;flex-direction:column;gap:.15rem;padding:.8rem 0;border-top:1px solid var(--line);}
+.articles time{color:var(--muted);font-size:.82rem;letter-spacing:.04em;}
+.articles a{color:var(--navy);font-weight:500;text-decoration:none;}
+.articles a:hover{color:var(--teal);}
 h1{margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:clamp(2.4rem,8vw,3.4rem);line-height:.95;letter-spacing:.01em;text-transform:uppercase;color:var(--navy);}
 .headline{margin:.45rem 0 0;color:var(--ink);font-weight:500;}
 .bio p{margin:0 0 1rem;max-width:68ch;}
@@ -852,6 +915,8 @@ function aigov_profile_document($row, $lang, $show_qr) {
     $cta = $en ? 'Book a session' : 'Agendar sessão';
     $save = $en ? 'Save contact' : 'Guardar contacto';
     $linkedin_label = 'LinkedIn';
+    $articles = aigov_profile_articles($row['id']);
+    $articles_title = $en ? 'Published articles' : 'Artigos publicados';
     $qr_title = $en ? 'Digital card' : 'Cartão digital';
     $qr_png = $en ? 'Download PNG' : 'Descarregar PNG';
     $qr_alt = $en ? ('QR code for ' . $row['name']) : ('Código QR do perfil de ' . $row['name']);
@@ -947,6 +1012,19 @@ function aigov_profile_document($row, $lang, $show_qr) {
   </div>
   <?php if (aigov_http_url($row['linkedin']) !== '') : ?>
   <p class="links"><a href="<?php echo esc_url($row['linkedin']); ?>" rel="noopener noreferrer"><?php echo esc_html($linkedin_label); ?></a></p>
+  <?php endif; ?>
+  <?php if ($articles) : ?>
+  <section class="articles" aria-labelledby="aigov-articles-title">
+    <h2 id="aigov-articles-title"><?php echo esc_html($articles_title); ?></h2>
+    <ul>
+      <?php foreach ($articles as $item) : ?>
+      <li>
+        <time datetime="<?php echo esc_attr($item['date']); ?>"><?php echo esc_html($item['date']); ?></time>
+        <a href="<?php echo esc_url($item['url']); ?>"><?php echo esc_html($item['title']); ?></a>
+      </li>
+      <?php endforeach; ?>
+    </ul>
+  </section>
   <?php endif; ?>
   <?php if ($show_qr) : ?>
   <div id="aigov-qr" hidden

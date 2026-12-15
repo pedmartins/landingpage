@@ -40,6 +40,14 @@
     return !!(trigger && trigger.getAttribute("data-adviser-strip") === "toggle");
   }
 
+  function isHomePage() {
+    var path = window.location.pathname || "/";
+    if (path.length > 1 && path.charAt(path.length - 1) === "/") {
+      path = path.slice(0, -1);
+    }
+    return path === "" || path === "/" || path === "/en" || path === "/pt";
+  }
+
   function cards() {
     return Array.prototype.slice.call(track.querySelectorAll(".adv-card"));
   }
@@ -311,6 +319,7 @@
   document.addEventListener("click", function (event) {
     var trigger = matchTrigger(event.target);
     if (trigger && isToggle(trigger)) {
+      if (!isHomePage()) return;
       event.preventDefault();
       event.stopPropagation();
       suppressClose = true;
