@@ -438,7 +438,7 @@
       <div class="author-avatar">{{ article.author.initials or wp_author.initials or 'PM' }}</div>
       {% endif %}
       <div class="author-info">
-        <strong>{% if article.author.adviser_slug %}<a class="author-name" href="{{ ('/en/advisers/' if lang == 'en' else '/consultores/') ~ article.author.adviser_slug }}">{{ article.author.name }}</a>{% else %}{{ article.author.name }}{% endif %}</strong>
+        <strong>{% if article.author.profile_href %}<a class="author-name" href="{{ article.author.profile_href }}">{{ article.author.name }}</a>{% else %}{{ article.author.name }}{% endif %}</strong>
         {% if article.author.description %}
         <span>{{ article.author.description | safe }}</span>
         {% endif %}
