@@ -113,7 +113,7 @@
   });
 
   document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || event.defaultPrevented) return;
     var root = document.querySelector(".nav-adviser.is-open");
     if (!root) return;
     var trigger = root.querySelector(".nav-logo");

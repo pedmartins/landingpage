@@ -184,6 +184,7 @@
       <li><a href="{{ '/framework' if pt else '/en/framework' }}">Framework</a></li>
       {% if pt %}<li><a href="/observatorio">Observatório</a></li>{% endif %}
       <li><a href="{{ '/publicacoes' if pt else '/en/publicacoes' }}">{{ 'Publicações' if pt else 'Publications' }}</a></li>
+      {% include '_nav_book.html' %}
       <li>
         <div class="lang-switch">
           <a href="/formacao/{{ course.slug }}" class="{{ 'current' if pt else '' }}">PT</a>

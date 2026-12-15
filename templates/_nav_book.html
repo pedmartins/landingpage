@@ -1,0 +1,6 @@
+{# Item de menu Agendar / Book. O painel abre ao pairar, focar ou tocar.
+   Idioma: nav_lang='en', ou lang / pt já presentes no template. #}
+{% set _book_en = (nav_lang == 'en') if nav_lang is defined else ((lang == 'en') if lang is defined else ((not pt) if pt is defined else false)) %}
+<li>
+  <a href="{{ '/en/book' if _book_en else '/book' }}" data-adviser-strip aria-expanded="false" aria-controls="adviser-strip">{{ 'Book' if _book_en else 'Agendar' }}</a>
+</li>

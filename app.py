@@ -823,12 +823,24 @@ def _booking_context():
 
 @app.context_processor
 def inject_author():
-    """Disponibiliza {{ wp_author }} e {{ featured_adviser }} em todos os templates."""
+    """Autor WP, consultor em destaque e a lista do painel Agendar.
+
+    A lista vem do mesmo cache que o resto do site. Se a origem falhar,
+    fica o perfil do Pedro — nenhuma página parte por causa disto.
+    """
     try:
-        featured = select_featured(get_senior_advisers())
+        advisers = get_senior_advisers()
+        featured = select_featured(advisers)
     except Exception:
         featured = fallback_adviser()
-    return {"wp_author": get_wp_author(), "featured_adviser": featured}
+        advisers = [featured]
+    if not advisers:
+        advisers = [featured]
+    return {
+        "wp_author": get_wp_author(),
+        "featured_adviser": featured,
+        "senior_advisers": advisers,
+    }
 
 
 def get_wp_posts(per_page=12, category_slug=None, tag_slug=None):
