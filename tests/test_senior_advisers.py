@@ -652,7 +652,7 @@ def test_profile_lists_the_adviser_articles_newest_first(monkeypatch):
             assert params["status"] == "publish"
             assert params["per_page"] == 10
             assert "id,slug,date,title,excerpt,link" == params["_fields"]
-            if params["author"] == 9:
+            if str(params["author"]) == "9":
                 return _Response(posts)
             return _Response([])
         return _Response([_ana(), _pedro_row()])
@@ -697,5 +697,48 @@ def test_article_fetch_failure_keeps_the_profile(monkeypatch):
         assert "Ana Costa" in html
         assert "Artigos publicados" not in html
         assert "adviser-qr" not in html
+    finally:
+        _restore(previous)
+
+
+def test_author_ids_from_the_endpoint_are_queried_together(monkeypatch):
+    ana = _ana()
+    ana["author_ids"] = [1, "23", 1, 0, "nope"]
+    previous = _use_payload(monkeypatch, [ana])
+    seen = {}
+
+    def fake_get(url, params=None, timeout=6):
+        if "/wp/v2/posts" in url:
+            seen["author"] = params["author"]
+            return _Response([])
+        return _Response([ana])
+
+    monkeypatch.setattr(site, "cached_get", fake_get)
+    try:
+        advisers = site.get_senior_advisers()
+        assert advisers[0]["author_ids"] == [1, 23]
+        page = site.app.test_client().get("/consultores/ana-costa")
+        assert page.status_code == 200
+        assert seen["author"] == "1,23"
+        assert "Artigos publicados" not in page.get_data(as_text=True)
+    finally:
+        _restore(previous)
+
+
+def test_missing_author_ids_fall_back_to_the_profile_id(monkeypatch):
+    previous = _use_payload(monkeypatch, [_ana()])
+    seen = {}
+
+    def fake_get(url, params=None, timeout=6):
+        if "/wp/v2/posts" in url:
+            seen["author"] = params["author"]
+            return _Response([])
+        return _Response([_ana()])
+
+    monkeypatch.setattr(site, "cached_get", fake_get)
+    try:
+        assert site.get_senior_advisers()[0]["author_ids"] == [9]
+        site.app.test_client().get("/consultores/ana-costa")
+        assert seen["author"] == "9"
     finally:
         _restore(previous)

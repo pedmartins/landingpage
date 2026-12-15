@@ -630,6 +630,7 @@ def _normalize_adviser(raw):
         "booking_url": _http_url(raw.get("booking_url")),
         "profile_url": _http_url(raw.get("profile_url")),
         "vcard_url": _http_url(raw.get("vcard_url")),
+        "author_ids": _author_ids(raw.get("author_ids"), adviser_id),
         "featured": featured,
         "order": order,
     }
@@ -1212,23 +1213,40 @@ def _article_href(slug):
     return f"/article/{slug}"
 
 
-def adviser_articles(author_id):
-    """Até 10 artigos publicados pelo consultor, do mais recente.
+def _author_ids(raw_ids, own_id):
+    """Ids do endpoint, sem repetidos. Sem o campo, fica só o id do perfil."""
+    found = []
+    if isinstance(raw_ids, (list, tuple)):
+        for item in raw_ids:
+            try:
+                number = int(item)
+            except (TypeError, ValueError):
+                continue
+            if number > 0 and number not in found:
+                found.append(number)
+        if found:
+            return found
+    try:
+        own_id = int(own_id)
+    except (TypeError, ValueError):
+        return []
+    return [own_id] if own_id > 0 else []
+
+
+def adviser_articles(author_ids):
+    """Até 10 artigos dos autores indicados, do mais recente.
 
     Se o WordPress não responder, devolve uma lista vazia. A página do
     perfil continua a renderizar.
     """
-    if not WP_API_URL or author_id in (None, ""):
-        return []
-    try:
-        author_id = int(author_id)
-    except (TypeError, ValueError):
+    ids = _author_ids(author_ids, None)
+    if not WP_API_URL or not ids:
         return []
     try:
         response = cached_get(
             f"{WP_API_URL}/wp-json/wp/v2/posts",
             params={
-                "author": author_id,
+                "author": ",".join(str(item) for item in ids),
                 "status": "publish",
                 "orderby": "date",
                 "order": "desc",
@@ -1283,7 +1301,7 @@ def _render_adviser_profile(slug, lang):
     if _external_profile_url(adviser.get("profile_url")):
         return redirect(adviser_profile_href(adviser, lang), code=301)
     template = "consultor_en.html" if lang == "en" else "consultor.html"
-    articles = adviser_articles(adviser.get("id"))
+    articles = adviser_articles(adviser.get("author_ids") or [adviser.get("id")])
     return render_template(
         template,
         adviser=present_adviser(adviser, lang),
