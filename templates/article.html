@@ -250,6 +250,24 @@
     .article-body ul li p {
       margin-bottom: 0;
     }
+    .article-body ol {
+      list-style: decimal;
+      margin: 0 0 1.5rem 0;
+      padding: 0 0 0 1.5rem;
+    }
+    .article-body ol li {
+      font-size: 1rem; line-height: 1.8;
+      color: var(--navy); font-weight: 300;
+      padding-left: 0.35rem;
+      margin-bottom: 0.6rem;
+    }
+    .article-body ol li::marker {
+      color: var(--teal);
+      font-weight: 500;
+    }
+    .article-body ol li p {
+      margin-bottom: 0;
+    }
 
     /* Tables (Gutenberg wp-block-table) */
     .article-body figure,
