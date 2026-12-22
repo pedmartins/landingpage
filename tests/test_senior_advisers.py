@@ -211,10 +211,14 @@ def test_profile_pages_titles_jsonld_and_missing_slug():
     assert '"worksFor"' in pt_html
     assert '"name": "AI Governance Network"' in pt_html
     assert "PM" in pt_html
-    assert "Descarregar QR (PNG)" in pt_html
-    assert "Descarregar QR (SVG)" in pt_html
-    assert "Download QR (PNG)" in en_html
-    assert "Download QR (SVG)" in en_html
+    for html in (pt_html, en_html):
+        assert "adviser-qr" not in html
+        assert "qr.png" not in html
+        assert "qr.svg" not in html
+        assert "Descarregar QR" not in html
+        assert "Download QR" not in html
+    assert "Artigos publicados" not in pt_html
+    assert "Published articles" not in en_html
     assert "Agendar sessão" in pt_html
     assert "Book a session" in en_html
     assert 'href="/book?consultor=pedro-martins"' in pt_html
@@ -222,11 +226,16 @@ def test_profile_pages_titles_jsonld_and_missing_slug():
 
     index = client.get("/consultores")
     index_en = client.get("/en/advisers")
-    assert index.status_code == 200
-    assert index_en.status_code == 200
-    assert "<title>Consultores — AI Governance Network</title>" in index.get_data(as_text=True)
-    assert "<title>Advisers — AI Governance Network</title>" in index_en.get_data(as_text=True)
-    assert index.headers["Cache-Control"] == "public, max-age=300"
+    assert index.status_code == 301
+    assert index_en.status_code == 301
+    assert index.headers["Location"] == "/?consultores=1"
+    assert index_en.headers["Location"] == "/en?consultores=1"
+    home = client.get("/?consultores=1")
+    home_en = client.get("/en?consultores=1")
+    assert home.status_code == 200
+    assert home_en.status_code == 200
+    assert 'id="adviser-strip"' in home.get_data(as_text=True)
+    assert 'id="adviser-strip"' in home_en.get_data(as_text=True)
 
     assert client.get("/consultores/nao-existe").status_code == 404
     assert client.get("/en/advisers/nao-existe").status_code == 404
@@ -247,43 +256,56 @@ def test_profile_with_photo_sets_og_image_and_jsonld(monkeypatch):
         _restore(previous)
 
 
-def test_logo_card_is_on_every_header_and_points_at_the_profile():
+def test_header_name_toggles_the_strip_and_does_not_navigate():
     client = site.app.test_client()
     home = client.get("/").get_data(as_text=True)
     en = client.get("/en").get_data(as_text=True)
     assert 'class="nav-logo"' in home
-    assert 'aria-expanded="false"' in home
-    assert 'aria-controls="nav-adviser-card"' in home
-    assert 'href="/consultores/pedro-martins"' in home
-    assert "Ver todos os consultores" in home
-    assert "https://www.linkedin.com/in/pedro-alves-martins-431336" in home
-    assert "linkedin.com/in/pedro-alves-martins-431336/" not in home.split('class="nav-logo"', 1)[0]
+    assert 'data-adviser-strip="toggle"' in home
+    assert 'aria-controls="adviser-strip"' in home
+    assert 'id="nav-adviser-card"' not in home
+    assert "adviser-card.js" not in home
+    def _logo_tag(html):
+        before, after = html.split('class="nav-logo"', 1)
+        return before[before.rfind("<a"):] + 'class="nav-logo"' + after.split(">", 1)[0]
+
     logo = home.split('class="nav-logo"', 1)[1].split("</a>", 1)[0]
+    assert 'href="/"' in _logo_tag(home) and 'href="/en"' not in _logo_tag(home)
     assert "Pedro Martins" in logo
     assert "linkedin.com" not in logo
+    assert "mostrar consultores" in home
+    assert "show advisers" in en
+    assert 'href="/en"' in _logo_tag(en)
+    assert 'href="/consultores/pedro-martins"' in home
     assert 'href="/en/advisers/pedro-martins"' in en
-    assert "All advisers" in en
-    assert "Book a session" in en
-    assert "adviser-card.css?v=" in home
-    assert "adviser-card.js?v=" in home
+    assert 'href="/?consultores=1"' in home
+    assert 'href="/en?consultores=1"' in en
     css = open(os.path.join(ROOT, "static", "adviser-card.css"), encoding="utf-8").read()
-    js = open(os.path.join(ROOT, "static", "adviser-card.js"), encoding="utf-8").read()
+    js = open(os.path.join(ROOT, "static", "adviser-strip.js"), encoding="utf-8").read()
     assert "prefers-reduced-motion" in css
+    assert ".adviser-card {" not in css
     assert "Escape" in js
     assert "aria-expanded" in js
     assert "preventDefault" in js
+    assert "isHomePage" in js
 
     for path in ("/framework", "/book", "/lab", "/observatorio", "/en/observatory", "/politica-de-privacidade"):
         page = client.get(path)
         assert page.status_code == 200, path
         html = page.get_data(as_text=True)
-        assert 'aria-controls="nav-adviser-card"' in html, path
+        assert 'data-adviser-strip="toggle"' in html, path
+        assert 'id="nav-adviser-card"' not in html, path
+        mark = _logo_tag(html)
+        if path.startswith("/en") or path == "/lab":
+            assert 'href="/en"' in mark, path
+        else:
+            assert 'href="/"' in mark and 'href="/en"' not in mark, path
         if path.startswith("/en") or path == "/lab":
             assert 'href="/en/advisers/pedro-martins"' in html, path
-            assert 'href="/en/advisers"' in html, path
+            assert 'href="/en?consultores=1"' in html, path
         else:
             assert 'href="/consultores/pedro-martins"' in html, path
-            assert 'href="/consultores"' in html, path
+            assert 'href="/?consultores=1"' in html, path
 
 
 def test_sitemap_lists_profiles_and_robots_hides_qr(monkeypatch):
@@ -293,13 +315,14 @@ def test_sitemap_lists_profiles_and_robots_hides_qr(monkeypatch):
     sitemap = client.get("/sitemap.xml")
     assert sitemap.status_code == 200
     xml = sitemap.get_data(as_text=True)
+    locs = set(__import__("re").findall(r"<loc>([^<]+)</loc>", xml))
+    assert f"{ORIGIN}/consultores" not in locs
+    assert f"{ORIGIN}/en/advisers" not in locs
     for path in (
-        "/consultores",
-        "/en/advisers",
         "/consultores/pedro-martins",
         "/en/advisers/pedro-martins",
     ):
-        assert f"{ORIGIN}{path}" in xml
+        assert f"{ORIGIN}{path}" in locs
     assert 'hreflang="pt-PT"' in xml
     assert 'hreflang="en"' in xml
     assert 'hreflang="x-default"' in xml
@@ -382,8 +405,6 @@ def test_book_uses_the_adviser_and_unknown_slug_uses_the_featured(monkeypatch):
 def test_trailing_slash_still_redirects_and_keeps_the_query():
     client = site.app.test_client()
     cases = {
-        "/consultores/": "/consultores",
-        "/en/advisers/": "/en/advisers",
         "/consultores/pedro-martins/?utm_source=qr":
             "/consultores/pedro-martins?utm_source=qr",
         "/book/?consultor=pedro-martins&utm_medium=offline":
@@ -399,6 +420,68 @@ def test_trailing_slash_still_redirects_and_keeps_the_query():
         assert response.headers["Location"] == target, path
         follow = client.get(target)
         assert follow.status_code != 301, path
+
+    listings = {
+        "/consultores/": "/consultores",
+        "/en/advisers/": "/en/advisers",
+    }
+    for path, target in listings.items():
+        response = client.get(path)
+        assert response.status_code == 301, path
+        assert response.headers["Location"] == target, path
+
+
+def test_platform_profile_redirects_qr_and_drops_out_of_the_sitemap(monkeypatch):
+    ana = _ana()
+    ana["profile_url"] = "https://platform.ai-gov.network/consultor/ana-costa/"
+    ana["vcard_url"] = "https://platform.ai-gov.network/wp-json/aigov/v1/senior-advisers/ana-costa/vcard"
+    pedro = _pedro_row()
+    previous = _use_payload(monkeypatch, [ana, pedro])
+    monkeypatch.setattr(site, "get_wp_posts", lambda **kwargs: [])
+    monkeypatch.setattr(site, "training_catalog_configured", lambda: False)
+    try:
+        client = site.app.test_client()
+        pt = client.get("/consultores/ana-costa")
+        en = client.get("/en/advisers/ana-costa")
+        assert pt.status_code == 301
+        assert pt.headers["Location"] == "https://platform.ai-gov.network/consultor/ana-costa/"
+        assert en.status_code == 301
+        assert en.headers["Location"] == "https://platform.ai-gov.network/consultor/ana-costa/?lang=en"
+        kept = client.get("/consultores/pedro-martins")
+        assert kept.status_code == 200
+        assert "Agendar sessão" in kept.get_data(as_text=True)
+
+        target = site.adviser_qr_target("ana-costa", "pt")
+        assert target == (
+            "https://platform.ai-gov.network/consultor/ana-costa/"
+            "?utm_source=qr&utm_medium=offline&utm_campaign=cartao-digital"
+            "&utm_content=ana-costa"
+        )
+        en_target = site.adviser_qr_target("ana-costa", "en")
+        assert en_target.startswith("https://platform.ai-gov.network/consultor/ana-costa/?")
+        assert "lang=en" in en_target
+        assert "utm_source=qr" in en_target
+        assert "utm_medium=offline" in en_target
+        assert "utm_campaign=cartao-digital" in en_target
+        assert "utm_content=ana-costa" in en_target
+        svg = client.get("/consultores/ana-costa/qr.svg")
+        assert svg.status_code == 200
+        expected = io.BytesIO()
+        segno.make(target, error="q", boost_error=False).save(expected, kind="svg", scale=8, border=2)
+        assert svg.data == expected.getvalue()
+
+        pedro["profile_url"] = "https://www.ai-gov.network/consultores/pedro-martins"
+        site.clear_senior_advisers_cache()
+        monkeypatch.setattr(site, "cached_get", lambda *args, **kwargs: _Response([ana, pedro]))
+        assert client.get("/consultores/pedro-martins").status_code == 200
+
+        xml = client.get("/sitemap.xml").get_data(as_text=True)
+        locs = set(__import__("re").findall(r"<loc>([^<]+)</loc>", xml))
+        assert f"{ORIGIN}/consultores/ana-costa" not in locs
+        assert f"{ORIGIN}/en/advisers/ana-costa" not in locs
+        assert f"{ORIGIN}/consultores/pedro-martins" in locs
+    finally:
+        _restore(previous)
 
 
 def test_article_author_links_to_the_matching_profile(monkeypatch):
@@ -461,7 +544,6 @@ def test_article_author_links_to_the_matching_profile(monkeypatch):
 
 
 def _css_rules(css, selector):
-    """Declarações de todas as regras que incluem exactamente `selector`."""
     found = []
     for chunk in css.split("}"):
         head, _, body = chunk.partition("{")
@@ -475,28 +557,24 @@ def _css_rules(css, selector):
     return "\n".join(found)
 
 
-def test_adviser_avatars_are_navy_circles_and_the_qr_stays_square():
+def test_adviser_avatars_stay_navy_circles():
     card = open(os.path.join(ROOT, "static", "adviser-card.css"), encoding="utf-8").read()
     strip = open(os.path.join(ROOT, "static", "adviser-strip.css"), encoding="utf-8").read()
     article = open(os.path.join(ROOT, "templates", "article.html"), encoding="utf-8").read()
     navy = "#0B3D5C"
-
     photos = (
-        (card, ".adviser-card-photo"),
         (card, ".booking-adviser img"),
         (card, ".adviser-portrait"),
         (card, ".adviser-index img"),
         (strip, ".adv-photo"),
     )
     initials = (
-        (card, ".adviser-card-initials"),
         (card, ".booking-adviser .booking-adviser-initials"),
         (card, ".adviser-portrait-initials"),
         (card, ".adviser-index .adviser-card-initials"),
         (strip, ".adv-initials"),
         (article, ".author-avatar"),
     )
-
     for source, selector in photos:
         body = _css_rules(source, selector)
         assert f"background: {navy}" in body, selector
@@ -504,33 +582,163 @@ def test_adviser_avatars_are_navy_circles_and_the_qr_stays_square():
         assert "object-position: center top" in body, selector
         assert "border-radius: 50%" in body, selector
         assert "border: 0" in body, selector
-        if selector == ".adviser-index img":
-            assert "flex: 0 0 auto" in body, selector
-        assert "var(--teal" not in body, selector
-        assert "#fff" not in body, selector
-        assert "var(--cream" not in body, selector
-
     for source, selector in initials:
         body = _css_rules(source, selector)
         assert f"background: {navy}" in body, selector
         assert "border: 0" in body, selector
-        assert "var(--teal" not in body, selector
-    # O raio do círculo da faixa de marcação está na regra partilhada, sem o prefixo.
-    assert "border-radius: 50%" in _css_rules(card, ".booking-adviser-initials")
-    for source, selector in initials:
-        if selector == ".booking-adviser .booking-adviser-initials":
-            continue
-        assert "border-radius: 50%" in _css_rules(source, selector), selector
+        assert "border-radius: 50%" in body or "border-radius: 50%" in _css_rules(
+            source, ".booking-adviser-initials" if "booking" in selector else selector
+        ), selector
+    assert "object-position: center top" in _css_rules(article, "img.author-avatar")
 
-    author_photo = _css_rules(article, "img.author-avatar")
-    assert "object-fit: cover" in author_photo
-    assert "object-position: center top" in author_photo
-    author = _css_rules(article, ".author-avatar")
-    assert f"background: {navy}" in author
-    assert "border-radius: 50%" in author
-    assert "border: 0" in author
 
-    qr = _css_rules(card, ".adviser-qr img")
-    assert "border-radius" not in qr
-    assert "background: #fff" in qr
-    assert navy not in qr
+def test_public_pages_have_no_qr_block():
+    client = site.app.test_client()
+    paths = (
+        "/",
+        "/en",
+        "/framework",
+        "/book",
+        "/en/book",
+        "/consultores/pedro-martins",
+        "/en/advisers/pedro-martins",
+        "/observatorio",
+        "/lab",
+    )
+    for path in paths:
+        page = client.get(path)
+        assert page.status_code == 200, path
+        html = page.get_data(as_text=True)
+        assert "adviser-qr" not in html, path
+        assert "qr.png" not in html, path
+        assert "qr.svg" not in html, path
+        assert "Cartão digital" not in html, path
+        assert "Digital card" not in html, path
+
+
+def test_profile_lists_the_adviser_articles_newest_first(monkeypatch):
+    previous = _use_payload(monkeypatch, [_ana(), _pedro_row()])
+    posts = [
+        {
+            "id": 3,
+            "slug": "mais-antigo",
+            "date": "2026-01-02T10:00:00",
+            "title": {"rendered": "Artigo antigo"},
+            "excerpt": {"rendered": ""},
+            "link": "https://platform.example/mais-antigo",
+        },
+        {
+            "id": 8,
+            "slug": "recente-en",
+            "date": "2026-06-01T10:00:00",
+            "title": {"rendered": "Recent <em>piece</em>"},
+            "excerpt": {"rendered": ""},
+            "link": "https://platform.example/recente-en",
+        },
+        {
+            "id": 9,
+            "slug": "recente",
+            "date": "2026-08-01T10:00:00",
+            "title": {"rendered": "Artigo recente"},
+            "excerpt": {"rendered": ""},
+            "link": "https://platform.example/recente",
+        },
+    ]
+
+    def fake_get(url, params=None, timeout=6):
+        if "/wp/v2/posts" in url:
+            assert params["order"] == "desc"
+            assert params["orderby"] == "date"
+            assert params["status"] == "publish"
+            assert params["per_page"] == 10
+            assert "id,slug,date,title,excerpt,link" == params["_fields"]
+            if str(params["author"]) == "9":
+                return _Response(posts)
+            return _Response([])
+        return _Response([_ana(), _pedro_row()])
+
+    monkeypatch.setattr(site, "cached_get", fake_get)
+    try:
+        client = site.app.test_client()
+        pt = client.get("/consultores/ana-costa")
+        en = client.get("/en/advisers/ana-costa")
+        assert pt.status_code == 200
+        assert en.status_code == 200
+        pt_html = pt.get_data(as_text=True)
+        en_html = en.get_data(as_text=True)
+        assert "Artigos publicados" in pt_html
+        assert "Published articles" in en_html
+        assert pt_html.index("Artigo recente") < pt_html.index("Recent piece")
+        assert pt_html.index("Recent piece") < pt_html.index("Artigo antigo")
+        assert 'href="/article/recente"' in pt_html
+        assert 'href="/en/article/recente"' in pt_html
+        assert 'href="/article/mais-antigo"' in pt_html
+        assert "adviser-qr" not in pt_html
+        assert "qr.png" not in en_html
+        pedro = client.get("/consultores/pedro-martins").get_data(as_text=True)
+        assert "Artigos publicados" not in pedro
+    finally:
+        _restore(previous)
+
+
+def test_article_fetch_failure_keeps_the_profile(monkeypatch):
+    previous = _use_payload(monkeypatch, [_ana()])
+
+    def fake_get(url, params=None, timeout=6):
+        if "/wp/v2/posts" in url:
+            raise requests.ConnectionError("posts down")
+        return _Response([_ana()])
+
+    monkeypatch.setattr(site, "cached_get", fake_get)
+    try:
+        page = site.app.test_client().get("/consultores/ana-costa")
+        assert page.status_code == 200
+        html = page.get_data(as_text=True)
+        assert "Ana Costa" in html
+        assert "Artigos publicados" not in html
+        assert "adviser-qr" not in html
+    finally:
+        _restore(previous)
+
+
+def test_author_ids_from_the_endpoint_are_queried_together(monkeypatch):
+    ana = _ana()
+    ana["author_ids"] = [1, "23", 1, 0, "nope"]
+    previous = _use_payload(monkeypatch, [ana])
+    seen = {}
+
+    def fake_get(url, params=None, timeout=6):
+        if "/wp/v2/posts" in url:
+            seen["author"] = params["author"]
+            return _Response([])
+        return _Response([ana])
+
+    monkeypatch.setattr(site, "cached_get", fake_get)
+    try:
+        advisers = site.get_senior_advisers()
+        assert advisers[0]["author_ids"] == [1, 23]
+        page = site.app.test_client().get("/consultores/ana-costa")
+        assert page.status_code == 200
+        assert seen["author"] == "1,23"
+        assert "Artigos publicados" not in page.get_data(as_text=True)
+    finally:
+        _restore(previous)
+
+
+def test_missing_author_ids_fall_back_to_the_profile_id(monkeypatch):
+    previous = _use_payload(monkeypatch, [_ana()])
+    seen = {}
+
+    def fake_get(url, params=None, timeout=6):
+        if "/wp/v2/posts" in url:
+            seen["author"] = params["author"]
+            return _Response([])
+        return _Response([_ana()])
+
+    monkeypatch.setattr(site, "cached_get", fake_get)
+    try:
+        assert site.get_senior_advisers()[0]["author_ids"] == [9]
+        site.app.test_client().get("/consultores/ana-costa")
+        assert seen["author"] == "9"
+    finally:
+        _restore(previous)

@@ -12,7 +12,7 @@ import html as html_lib
 import requests
 from markupsafe import Markup, escape
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from flask import Flask, render_template, request, abort, jsonify, Response, send_from_directory, redirect
 from flask_compress import Compress
 from werkzeug.security import safe_join
@@ -59,6 +59,65 @@ def lead_plain(value):
     """Tira as quebras <br> e junta o texto com um espaço, para meta e Open Graph."""
     text = _BR_TAG.sub(" ", "" if value is None else str(value))
     return re.sub(r"\s+", " ", text).strip()
+
+
+META_DESCRIPTION_MAX = 155
+
+
+@app.template_filter("meta_description")
+def meta_description(value, limit=META_DESCRIPTION_MAX):
+    """Corta a meta description no limite, numa fronteira de palavra."""
+    text = re.sub(r"\s+", " ", "" if value is None else str(value)).strip()
+    if len(text) <= limit:
+        return text
+    ellipsis = "…"
+    budget = max(limit - len(ellipsis), 0)
+    cut = text[:budget]
+    if budget < len(text) and not text[budget].isspace() and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    cut = cut.rstrip(" \t.,;:!?")
+    if not cut:
+        cut = text[:budget].rstrip()
+    return cut + ellipsis
+
+
+# Títulos e descrições de pesquisa por slug. O <h1> e o lead visível
+# continuam a vir do WordPress.
+ARTICLE_SEO_OVERRIDES = {
+    "nis2-dezembro-2026": {
+        "title": "NIS2 em Portugal: DL 125/2025, MyCiber, prazos e coimas",
+        "description": (
+            "A NIS2 vigora em Portugal (DL 125/2025 e Reg. 756/2026): registo no "
+            "MyCiber, responsabilidade dos órgãos de gestão, coimas até 5 M€ e "
+            "formação PECB NIS 2."
+        ),
+    },
+    "nis-2-portugal-cybersecurity-accountability": {
+        "title": "NIS2 in Portugal: DL 125/2025, MyCiber & Management Fines",
+        "description": (
+            "NIS2 in Portugal (Decree-Law 125/2025 & Reg. 756/2026): MyCiber "
+            "registration, management accountability, fines up to €5M and "
+            "PECB NIS 2 training."
+        ),
+    },
+}
+
+
+def article_seo_override(*slugs):
+    """Devolve o override SEO do primeiro slug conhecido."""
+    seen = set()
+    for slug in slugs:
+        if not slug or slug in seen:
+            continue
+        seen.add(slug)
+        found = ARTICLE_SEO_OVERRIDES.get(slug)
+        if found:
+            return found
+        if slug.endswith("-en"):
+            found = ARTICLE_SEO_OVERRIDES.get(slug[:-3])
+            if found:
+                return found
+    return None
 
 
 def lisbon_today():
@@ -628,6 +687,9 @@ def _normalize_adviser(raw):
         "initials": _initials(name),
         "linkedin": _http_url(raw.get("linkedin")),
         "booking_url": _http_url(raw.get("booking_url")),
+        "profile_url": _http_url(raw.get("profile_url")),
+        "vcard_url": _http_url(raw.get("vcard_url")),
+        "author_ids": _author_ids(raw.get("author_ids"), adviser_id),
         "featured": featured,
         "order": order,
     }
@@ -737,15 +799,69 @@ def adviser_by_slug(slug):
     return None
 
 
+def _with_query(url, extra):
+    """Acrescenta ou substitui parâmetros, sem partir o resto do URL."""
+    parts = urlsplit(url)
+    replace = {key for key, _value in extra}
+    query = [(key, value) for key, value in parse_qsl(parts.query, keep_blank_values=True)
+             if key not in replace]
+    query.extend(extra)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+
+
+def _profile_url_is_en(url):
+    parts = urlsplit(url)
+    segments = [part for part in parts.path.split("/") if part]
+    if segments and segments[0] == "en":
+        return True
+    return any(key == "lang" and value == "en" for key, value in parse_qsl(parts.query))
+
+
+def _external_profile_url(value):
+    """URL da página na plataforma. Ignora um URL que volte à landing."""
+    url = _http_url(value)
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    host = parts.netloc.lower().split("@")[-1].split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    path = "/" + "/".join(part for part in parts.path.split("/") if part)
+    if host == "ai-gov.network" and (
+        path == "/consultores"
+        or path.startswith("/consultores/")
+        or path == "/en/advisers"
+        or path.startswith("/en/advisers/")
+    ):
+        return ""
+    return url
+
+
+def adviser_profile_href(adviser, lang):
+    """Página do consultor: a da plataforma, ou a landing enquanto o campo falta."""
+    slug = (adviser or {}).get("slug") or ""
+    landing = f"/en/advisers/{slug}" if lang == "en" else f"/consultores/{slug}"
+    external = _external_profile_url((adviser or {}).get("profile_url"))
+    if not external:
+        return landing
+    if lang != "en" or _profile_url_is_en(external):
+        return external
+    return _with_query(external, (("lang", "en"),))
+
+
 def adviser_qr_target(slug, lang):
-    path = f"/en/advisers/{slug}" if lang == "en" else f"/consultores/{slug}"
-    query = urlencode([
+    query = [
         ("utm_source", "qr"),
         ("utm_medium", "offline"),
         ("utm_campaign", "cartao-digital"),
         ("utm_content", slug),
-    ])
-    return f"{CANONICAL_ORIGIN}{path}?{query}"
+    ]
+    adviser = adviser_by_slug(slug)
+    external = _external_profile_url((adviser or {}).get("profile_url"))
+    if adviser and external:
+        return _with_query(adviser_profile_href(adviser, lang), query)
+    path = f"/en/advisers/{slug}" if lang == "en" else f"/consultores/{slug}"
+    return f"{CANONICAL_ORIGIN}{path}?{urlencode(query)}"
 
 
 def present_adviser(adviser, lang):
@@ -798,7 +914,7 @@ def present_adviser(adviser, lang):
         "book_path": ("/en/book?consultor=" if en else "/book?consultor=") + slug,
         "qr_png": profile_path + "/qr.png",
         "qr_svg": profile_path + "/qr.svg",
-        "index_path": "/en/advisers" if en else "/consultores",
+        "index_path": "/en?consultores=1" if en else "/?consultores=1",
         "title": f"{adviser['name']}, {headline} | AI Governance Network",
         "description": description,
         "jsonld": Markup(jsonld),
@@ -840,6 +956,7 @@ def inject_author():
         "wp_author": get_wp_author(),
         "featured_adviser": featured,
         "senior_advisers": advisers,
+        "adviser_profile_href": adviser_profile_href,
     }
 
 
@@ -1090,12 +1207,18 @@ def _render_article(slug, lang):
     if art is None:
         abort(404)
 
+    wp_slug = art.get("slug") or ""
+    override = article_seo_override(wp_slug, base, slug)
     # Slug base, sem -en, para os links limpos do seletor de idioma
     art["slug"] = base
+    if override:
+        art["seo_title"] = override["title"]
+        art["seo_description"] = override["description"]
     author = art.get("author") or {}
     matched = match_adviser(author, get_senior_advisers())
     if matched and author.get("name"):
         author["adviser_slug"] = matched["slug"]
+        author["profile_href"] = adviser_profile_href(matched, lang)
         author["photo"] = matched.get("photo_medium") or matched.get("photo_full") or ""
         author["initials"] = matched.get("initials") or ""
         art["author"] = author
@@ -1144,28 +1267,121 @@ def book_en():
     return render_template("book_en.html", zoho_url=zoho_url, booking_adviser=adviser)
 
 
-def _render_adviser_index(lang):
-    advisers = [present_adviser(item, lang) for item in get_senior_advisers()]
-    template = "consultores_en.html" if lang == "en" else "consultores.html"
-    return render_template(template, advisers=advisers, lang=lang)
+def _article_href(slug):
+    """O mesmo critério do resto do site: slug com -en vai para /en/article/."""
+    slug = (slug or "").strip()
+    if not slug:
+        return ""
+    if slug.endswith("-en") and len(slug) > 3:
+        return f"/en/article/{slug[:-3]}"
+    return f"/article/{slug}"
+
+
+def _author_ids(raw_ids, own_id):
+    """Ids do endpoint, sem repetidos. Sem o campo, fica só o id do perfil."""
+    found = []
+    if isinstance(raw_ids, (list, tuple)):
+        for item in raw_ids:
+            try:
+                number = int(item)
+            except (TypeError, ValueError):
+                continue
+            if number > 0 and number not in found:
+                found.append(number)
+        if found:
+            return found
+    try:
+        own_id = int(own_id)
+    except (TypeError, ValueError):
+        return []
+    return [own_id] if own_id > 0 else []
+
+
+def adviser_articles(author_ids):
+    """Até 10 artigos dos autores indicados, do mais recente.
+
+    Se o WordPress não responder, devolve uma lista vazia. A página do
+    perfil continua a renderizar.
+    """
+    ids = _author_ids(author_ids, None)
+    if not WP_API_URL or not ids:
+        return []
+    try:
+        response = cached_get(
+            f"{WP_API_URL}/wp-json/wp/v2/posts",
+            params={
+                "author": ",".join(str(item) for item in ids),
+                "status": "publish",
+                "orderby": "date",
+                "order": "desc",
+                "per_page": 10,
+                "_fields": "id,slug,date,title,excerpt,link",
+            },
+            timeout=4,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except Exception:
+        return []
+    if not isinstance(payload, list):
+        return []
+    articles = []
+    for post in payload:
+        if not isinstance(post, dict):
+            continue
+        slug = str(post.get("slug") or "").strip()
+        href = _article_href(slug)
+        title = post.get("title")
+        if isinstance(title, dict):
+            title = title.get("rendered") or ""
+        title = re.sub(r"<[^>]+>", "", html_lib.unescape(str(title or "")))
+        title = re.sub(r"\s+", " ", title).strip()
+        date = str(post.get("date") or "")[:10]
+        if not href or not title or len(date) != 10:
+            continue
+        articles.append({
+            "title": title,
+            "date": date,
+            "href": href,
+            "slug": slug,
+        })
+    articles.sort(key=lambda item: item["date"], reverse=True)
+    return articles[:10]
+
+
+def _adviser_strip_home(lang):
+    """A listagem antiga abre o carrossel na homepage."""
+    base = "/en" if lang == "en" else "/"
+    query = [(key, value) for key, value in request.args.items(multi=True)
+             if key not in ("consultores", "lang")]
+    query.append(("consultores", "1"))
+    return redirect(f"{base}?{urlencode(query)}", code=301)
 
 
 def _render_adviser_profile(slug, lang):
     adviser = adviser_by_slug(slug)
     if adviser is None:
         abort(404)
+    if _external_profile_url(adviser.get("profile_url")):
+        return redirect(adviser_profile_href(adviser, lang), code=301)
     template = "consultor_en.html" if lang == "en" else "consultor.html"
-    return render_template(template, adviser=present_adviser(adviser, lang), lang=lang)
+    articles = adviser_articles(adviser.get("author_ids") or [adviser.get("id")])
+    return render_template(
+        template,
+        adviser=present_adviser(adviser, lang),
+        articles=articles,
+        lang=lang,
+    )
 
 
 @app.route("/consultores")
 def consultores():
-    return _render_adviser_index("pt")
+    return _adviser_strip_home("pt")
 
 
 @app.route("/en/advisers")
 def advisers_en():
-    return _render_adviser_index("en")
+    return _adviser_strip_home("en")
 
 
 @app.route("/consultores/<slug>")
@@ -1650,7 +1866,8 @@ def sitemap():
     Só URLs https://www, sem ?lang. Resiliente se o WordPress falhar.
     """
     static_lastmod = "2026-12-07"
-    pairs = list(_LANG_PAIRS) + [("/lab", None)]
+    pairs = [(pt, en) for pt, en in list(_LANG_PAIRS) + [("/lab", None)]
+             if pt != "/consultores"]
     entries = []
     for pt, en in pairs:
         entries.append((pt, static_lastmod, pt, en))
@@ -1689,6 +1906,8 @@ def sitemap():
 
     try:
         for adviser in get_senior_advisers():
+            if _external_profile_url(adviser.get("profile_url")):
+                continue
             pt = f"/consultores/{adviser['slug']}"
             en = f"/en/advisers/{adviser['slug']}"
             entries.append((pt, "2026-12-14", pt, en))

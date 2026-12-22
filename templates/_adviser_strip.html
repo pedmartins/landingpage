@@ -13,7 +13,7 @@
         <div class="adv-viewport">
           <ul class="adv-track">
             {% for adviser in _advisers %}
-            {% set _profile = ('/en/advisers/' if _en else '/consultores/') ~ adviser.slug %}
+            {% set _profile = adviser_profile_href(adviser, 'en' if _en else 'pt') %}
             {% set _book = ('/en/book?consultor=' if _en else '/book?consultor=') ~ adviser.slug %}
             {% set _headline = adviser.headline_en if _en else adviser.headline_pt %}
             {% set _photo = adviser.photo_medium or adviser.photo_full %}

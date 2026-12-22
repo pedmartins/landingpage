@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   {% include '_favicon.html' %}
   {% include '_google_analytics.html' %}
-  <title>{{ article.title }} — AI Governance Network</title>
-  <meta name="description" content="{{ article.excerpt | lead_plain }}">
+  {% set _seo_title = article.seo_title %}
+  {% set _seo_description = article.seo_description or (article.excerpt | lead_plain | meta_description) %}
+  <title>{% if _seo_title %}{{ _seo_title }}{% else %}{{ article.title }} — AI Governance Network{% endif %}</title>
+  <meta name="description" content="{{ _seo_description }}">
   <!-- SEO-META -->
   {% set _canon = 'https://www.ai-gov.network' ~ ('/en' if lang == 'en' else '') ~ '/article/' ~ article.slug %}
   <link rel="canonical" href="{{ _canon }}">
@@ -16,15 +18,15 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="AI Governance Network">
   <meta property="og:locale" content="{{ 'en_GB' if lang == 'en' else 'pt_PT' }}">
-  <meta property="og:title" content="{{ article.title }}">
-  <meta property="og:description" content="{{ article.excerpt | lead_plain }}">
+  <meta property="og:title" content="{{ _seo_title or article.title }}">
+  <meta property="og:description" content="{{ _seo_description }}">
   <meta property="og:url" content="{{ _canon }}">
   {% set _og_img = article.card_img or article.image_url %}
   {% if _og_img %}<meta property="og:image" content="{{ _og_img }}">
   <meta name="twitter:image" content="{{ _og_img }}">{% endif %}
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{{ article.title }}">
-  <meta name="twitter:description" content="{{ article.excerpt | lead_plain }}">
+  <meta name="twitter:title" content="{{ _seo_title or article.title }}">
+  <meta name="twitter:description" content="{{ _seo_description }}">
   <link rel="stylesheet" href="/static/fonts/fonts.css?v={{ asset_version('fonts/fonts.css') }}">
   <style>
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
@@ -250,6 +252,24 @@
     .article-body ul li p {
       margin-bottom: 0;
     }
+    .article-body ol {
+      list-style: decimal;
+      margin: 0 0 1.5rem 0;
+      padding: 0 0 0 1.5rem;
+    }
+    .article-body ol li {
+      font-size: 1rem; line-height: 1.8;
+      color: var(--navy); font-weight: 300;
+      padding-left: 0.35rem;
+      margin-bottom: 0.6rem;
+    }
+    .article-body ol li::marker {
+      color: var(--teal);
+      font-weight: 500;
+    }
+    .article-body ol li p {
+      margin-bottom: 0;
+    }
 
     /* Tables (Gutenberg wp-block-table) */
     .article-body figure,
@@ -439,7 +459,7 @@
       <div class="author-avatar">{{ article.author.initials or wp_author.initials or 'PM' }}</div>
       {% endif %}
       <div class="author-info">
-        <strong>{% if article.author.adviser_slug %}<a class="author-name" href="{{ ('/en/advisers/' if lang == 'en' else '/consultores/') ~ article.author.adviser_slug }}">{{ article.author.name }}</a>{% else %}{{ article.author.name }}{% endif %}</strong>
+        <strong>{% if article.author.profile_href %}<a class="author-name" href="{{ article.author.profile_href }}">{{ article.author.name }}</a>{% else %}{{ article.author.name }}{% endif %}</strong>
         {% if article.author.description %}
         <span>{{ article.author.description | safe }}</span>
         {% endif %}
