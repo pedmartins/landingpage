@@ -97,8 +97,8 @@ def test_article_lead_renders_breaks_and_meta_strips_them(monkeypatch):
         },
     )
     client = site.app.test_client()
-    html = client.get("/article/nis2-dezembro-2026").get_data(as_text=True)
-    en = client.get("/en/article/nis2-dezembro-2026").get_data(as_text=True)
+    html = client.get("/article/nis2-lead-breaks").get_data(as_text=True)
+    en = client.get("/en/article/nis2-lead-breaks").get_data(as_text=True)
     for page in (html, en):
         assert 'class="article-excerpt">Em 2025, o CERT.PT registou 3864 incidentes.<br> Pelo menos metade' in page
         assert "&lt;br" not in page

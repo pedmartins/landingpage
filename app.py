@@ -61,6 +61,65 @@ def lead_plain(value):
     return re.sub(r"\s+", " ", text).strip()
 
 
+META_DESCRIPTION_MAX = 155
+
+
+@app.template_filter("meta_description")
+def meta_description(value, limit=META_DESCRIPTION_MAX):
+    """Corta a meta description no limite, numa fronteira de palavra."""
+    text = re.sub(r"\s+", " ", "" if value is None else str(value)).strip()
+    if len(text) <= limit:
+        return text
+    ellipsis = "…"
+    budget = max(limit - len(ellipsis), 0)
+    cut = text[:budget]
+    if budget < len(text) and not text[budget].isspace() and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    cut = cut.rstrip(" \t.,;:!?")
+    if not cut:
+        cut = text[:budget].rstrip()
+    return cut + ellipsis
+
+
+# Títulos e descrições de pesquisa por slug. O <h1> e o lead visível
+# continuam a vir do WordPress.
+ARTICLE_SEO_OVERRIDES = {
+    "nis2-dezembro-2026": {
+        "title": "NIS2 em Portugal: DL 125/2025, MyCiber, prazos e coimas",
+        "description": (
+            "A NIS2 vigora em Portugal (DL 125/2025 e Reg. 756/2026): registo no "
+            "MyCiber, responsabilidade dos órgãos de gestão, coimas até 5 M€ e "
+            "formação PECB NIS 2."
+        ),
+    },
+    "nis-2-portugal-cybersecurity-accountability": {
+        "title": "NIS2 in Portugal: DL 125/2025, MyCiber & Management Fines",
+        "description": (
+            "NIS2 in Portugal (Decree-Law 125/2025 & Reg. 756/2026): MyCiber "
+            "registration, management accountability, fines up to €5M and "
+            "PECB NIS 2 training."
+        ),
+    },
+}
+
+
+def article_seo_override(*slugs):
+    """Devolve o override SEO do primeiro slug conhecido."""
+    seen = set()
+    for slug in slugs:
+        if not slug or slug in seen:
+            continue
+        seen.add(slug)
+        found = ARTICLE_SEO_OVERRIDES.get(slug)
+        if found:
+            return found
+        if slug.endswith("-en"):
+            found = ARTICLE_SEO_OVERRIDES.get(slug[:-3])
+            if found:
+                return found
+    return None
+
+
 def lisbon_today():
     return datetime.now(ZoneInfo("Europe/Lisbon")).date()
 
@@ -1148,8 +1207,13 @@ def _render_article(slug, lang):
     if art is None:
         abort(404)
 
+    wp_slug = art.get("slug") or ""
+    override = article_seo_override(wp_slug, base, slug)
     # Slug base, sem -en, para os links limpos do seletor de idioma
     art["slug"] = base
+    if override:
+        art["seo_title"] = override["title"]
+        art["seo_description"] = override["description"]
     author = art.get("author") or {}
     matched = match_adviser(author, get_senior_advisers())
     if matched and author.get("name"):
