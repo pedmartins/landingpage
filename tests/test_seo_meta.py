@@ -1,4 +1,4 @@
-"""Títulos e meta descriptions de pesquisa: framework e artigos."""
+"""Títulos e meta descriptions de pesquisa: homepage, framework e artigos."""
 import html as html_lib
 import os
 import re
@@ -7,6 +7,17 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import app as site
+
+PT_HOME_TITLE = "AIGN – AI Governance Network | Governação de IA e AI Act"
+PT_HOME_DESCRIPTION = (
+    "AIGN – AI Governance Network: framework e serviços de governação de IA "
+    "para vantagem competitiva, com AI Act, NIS2 e formação ISO/IEC 42001."
+)
+EN_HOME_TITLE = "AIGN – AI Governance Network | AI Governance & EU AI Act"
+EN_HOME_DESCRIPTION = (
+    "AIGN – AI Governance Network: AI governance framework and services for "
+    "competitive advantage, with EU AI Act, NIS2 and ISO/IEC 42001 training."
+)
 
 PT_FRAMEWORK_TITLE = "Framework de Governação de IA: AI Act e ISO/IEC 42001"
 PT_FRAMEWORK_DESCRIPTION = (
@@ -74,6 +85,37 @@ def _article(slug, title=VISIBLE_TITLE, excerpt=VISIBLE_LEAD):
         "card_img": "",
         "author": {},
     }
+
+
+def test_home_titles_and_descriptions_include_aign_and_fit_serp_limits(monkeypatch):
+    monkeypatch.setattr(site, "get_wp_posts", lambda **kwargs: [])
+    monkeypatch.setattr(site, "get_home_trainings", lambda *args, **kwargs: [])
+    client = site.app.test_client()
+    pages = (
+        ("/", PT_HOME_TITLE, PT_HOME_DESCRIPTION, "governação de IA", "AI Act"),
+        ("/en", EN_HOME_TITLE, EN_HOME_DESCRIPTION, "AI governance", "EU AI Act"),
+    )
+    for path, title, description, governance_term, act_term in pages:
+        response = client.get(path)
+        assert response.status_code == 200, path
+        html = response.get_data(as_text=True)
+        seo = _seo(html)
+        assert seo["title"] == title, path
+        assert seo["og_title"] == title, path
+        assert seo["twitter_title"] == title, path
+        assert seo["description"] == description, path
+        assert seo["og_description"] == description, path
+        assert seo["twitter_description"] == description, path
+        for value in seo.values():
+            assert "AIGN" in value, path
+            assert "AI Governance Network" in value, path
+        assert governance_term in seo["description"], path
+        assert act_term in seo["description"], path
+        assert "Governança" not in seo["title"], path
+        assert "Governança" not in seo["description"], path
+        assert len(seo["title"]) <= 60, path
+        assert len(seo["description"]) <= 155, path
+        assert '<h1 class="hero-title">' in html, path
 
 
 def test_framework_titles_and_descriptions_fit_serp_limits():
